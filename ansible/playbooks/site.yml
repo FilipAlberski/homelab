@@ -1,0 +1,5 @@
+---
+- name: Apply the baseline to every lab host
+  hosts: all
+  roles:
+    - common

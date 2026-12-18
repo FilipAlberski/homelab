@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: common
+  author: homelab
+  description: Baseline for every Rocky Linux / RHEL 10 host
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: EL
+      versions: ["9", "10"]
+dependencies: []

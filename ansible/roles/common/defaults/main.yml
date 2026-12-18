@@ -1,0 +1,14 @@
+---
+common_packages:
+  - chrony
+  - firewalld
+  - qemu-guest-agent
+  - dnf-automatic
+  - vim-enhanced
+  - curl
+  - jq
+  - tar
+
+# Security updates are installed automatically; other updates stay manual.
+common_dnf_automatic_upgrade_type: security
+common_ssh_port: 22

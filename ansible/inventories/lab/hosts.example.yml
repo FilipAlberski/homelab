@@ -1,0 +1,12 @@
+---
+# Copy to hosts.yml (git-ignored) with real addresses. Addresses come from
+# `terraform output vms` in terraform/environments/lab.
+all:
+  vars:
+    ansible_user: ansible
+    ansible_become: true
+  children:
+    lab:
+      hosts:
+        ci-runner-01:
+          ansible_host: 192.0.2.201
