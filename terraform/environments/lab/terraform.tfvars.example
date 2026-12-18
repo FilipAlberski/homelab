@@ -1,0 +1,23 @@
+# Copy to terraform.tfvars (git-ignored) and fill in real values.
+template_id = 9000
+
+network = {
+  cidr        = "192.0.2.0/24"
+  gateway     = "192.0.2.1"
+  dns_servers = ["192.0.2.1"]
+  domain      = "lab.example"
+}
+
+ssh_public_keys = ["ssh-ed25519 AAAA... operator@workstation"]
+
+# Empty on purpose: no VM is managed yet. Example entry:
+vms = {
+  # ci-runner-01 = {
+  #   vm_id       = 201
+  #   host_number = 201
+  #   cpu_cores   = 4
+  #   memory_mb   = 6144
+  #   disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 80 }]
+  #   tags        = ["ci"]
+  # }
+}
