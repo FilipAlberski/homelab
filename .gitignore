@@ -1,0 +1,38 @@
+# Secrets and operator data never enter this repository.
+.env
+.env.*
+*.local
+**/.vault_pass
+**/vault.yml
+kubeconfig
+*.kubeconfig
+*.pem
+*.key
+id_*
+
+# Terraform state, plans and variables with real values
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+*.tfvars
+!*.tfvars.example
+
+# Ansible runtime
+**/.ansible/
+*.retry
+
+# Tooling
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+reports/
+
+# Real inventories stay local; only *.example files are committed.
+ansible/inventories/*/hosts.yml
+ansible/collections/
+**/.tfplan.sources.sha256
+**/.tfplan
