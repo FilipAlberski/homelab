@@ -1,0 +1,93 @@
+---
+- name: Check the sites before writing the configuration
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z0-9-]+$')
+      - item.upstream is match('^https?://[a-z0-9.-]+(:[0-9]{1,5})?(/.*)?$')
+      - item.upstream is not search('//(192[.]0[.]2|198[.]51[.]100|203[.]0[.]113)[.]')
+      - nginx_sites | map(attribute='name') | select('equalto', item.name) | list | length == 1
+    fail_msg: Use unique host names and an http(s) upstream with a real address.
+  loop: "{{ nginx_sites }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install NGINX and the SELinux module dependency
+  ansible.builtin.dnf:
+    name: [nginx, python3-libsemanage]
+    state: present
+
+- name: Allow NGINX to connect to upstreams
+  ansible.posix.seboolean:
+    name: httpd_can_network_connect
+    state: true
+    persistent: true
+  when:
+    - nginx_selinux_network_connect | bool
+    - ansible_facts.selinux.status | default('disabled') == 'enabled'
+
+- name: Write nginx.conf after nginx -t accepts it
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/nginx.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/nginx -t -c %s
+  register: nginx_config_file
+
+- name: Start NGINX
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true
+
+# A previous run may have stopped after writing the file but before reload.
+- name: Compare the configuration with the last successful reload
+  ansible.builtin.copy:
+    content: "{{ nginx_config_file.checksum | default('') }}\n"
+    dest: /etc/nginx/.ansible-loaded
+    mode: "0600"
+  check_mode: true
+  diff: false
+  notify: Reload nginx
+
+- name: Load the configuration before opening the firewall
+  ansible.builtin.meta: flush_handlers
+
+- name: Allow HTTP through the firewall
+  ansible.posix.firewalld:
+    service: http
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Request each site by name from the controller
+  ansible.builtin.uri:
+    url: "http://{{ hostvars[inventory_hostname].ansible_host }}/"
+    headers:
+      Host: "{{ item.name }}"
+    status_code: [200, 301, 302, 401, 403]
+    return_content: true
+    timeout: 5
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: nginx_site_check
+  failed_when: >-
+    nginx_site_check.status not in [200, 301, 302, 401, 403]
+    or (item.upstream is search('//127[.]0[.]0[.]1:' ~ nginx_test_backend_port ~ '(/|$)')
+        and nginx_test_backend_text not in nginx_site_check.content)
+  loop: "{{ nginx_sites }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Verify that an unknown name gets 404
+  ansible.builtin.uri:
+    url: "http://{{ hostvars[inventory_hostname].ansible_host }}/"
+    headers:
+      Host: unknown.invalid
+    status_code: 404
+    timeout: 5
+  delegate_to: localhost
+  vars:
+    ansible_become: false

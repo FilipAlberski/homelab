@@ -1,15 +1,16 @@
 # Roadmap
 
-The production DNS VM is running. The lab environment has been checked
-locally. Client migration is still pending.
+The production DNS and proxy VMs are running. VPN clients use the new DNS
+server. Existing services have not moved behind NGINX yet.
 
 | Step | Status |
 |---|---|
 | Provision the production VM with Terraform and apply the Ansible baseline | Done |
 | Deploy BIND9 and test local records, negative answers and recursion | Done |
-| Add the DNS VM to scheduled backups and verify a recovery | Backup done, restore test planned |
-| Compare both resolvers and move one test client before wider rollout | Answers match, clients not moved |
-| Route a sample service through NGINX and reject unknown hostnames | Planned |
+| Add the DNS and proxy VMs to scheduled backups and verify a recovery | Backups added, restore test planned |
+| Compare both resolvers and move VPN clients to the new DNS server | Done |
+| Route a sample service through NGINX and reject unknown hostnames | Done |
+| Move existing services behind NGINX with TLS | Planned |
 | Run Terraform and Ansible checks on merge requests | Planned |
 | Provision an isolated CI runner | Planned |
 | Build, scan and release one application by image digest | Planned |
@@ -28,5 +29,6 @@ rules. Compare answers for each required name from a client on each network:
 tests/compare-dns.sh OLD_IP NEW_IP < names.txt
 ```
 
-Test the application by hostname, including HTTPS. Keep the existing resolver
-available and restore the previous client DNS settings if a check fails.
+Test the application by hostname, including HTTPS. Keep the previous resolver
+running until the new one has been stable, and point the split DNS back to it
+if a check fails.

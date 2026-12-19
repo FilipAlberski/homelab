@@ -1,0 +1,6 @@
+---
+# The test site sends its name to the local test backend. nginx_test_name
+# comes from the inventory and matches the test record in DNS.
+nginx_sites:
+  - name: "{{ nginx_test_name }}"
+    upstream: "http://127.0.0.1:{{ nginx_test_backend_port }}"

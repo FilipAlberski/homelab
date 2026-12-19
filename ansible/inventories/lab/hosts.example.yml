@@ -17,3 +17,9 @@ all:
           hosts:
             lab-dns-01:
               ansible_host: 192.0.2.250
+        proxy:
+          vars:
+            nginx_test_name: test.lab.example
+          hosts:
+            lab-proxy-01:
+              ansible_host: 192.0.2.251

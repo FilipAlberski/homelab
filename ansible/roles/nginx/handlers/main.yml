@@ -1,0 +1,12 @@
+---
+- name: Reload nginx
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: reloaded
+  notify: Record loaded checksum
+
+- name: Record loaded checksum
+  ansible.builtin.copy:
+    content: "{{ nginx_config_file.checksum | default('') }}\n"
+    dest: /etc/nginx/.ansible-loaded
+    mode: "0600"

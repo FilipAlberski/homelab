@@ -23,3 +23,8 @@
   hosts: dns
   roles:
     - bind
+
+- name: Configure the reverse proxy
+  hosts: proxy
+  roles:
+    - nginx
