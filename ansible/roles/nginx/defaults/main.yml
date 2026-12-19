@@ -1,7 +1,15 @@
 ---
 # Sites routed by host name. Requests for any other name get 404 from the
 # default server. Example: { name: app.example, upstream: http://192.0.2.20:3000 }
+# Add tls: true to serve a site over HTTPS and redirect HTTP to it.
 nginx_sites: []
+
+# Certificate for TLS sites: a Certbot lineage in /etc/letsencrypt/live.
+nginx_tls_cert_name: ""
+# Mozilla intermediate profile.
+nginx_tls_protocols: [TLSv1.2, TLSv1.3]
+nginx_tls_ciphers: >-
+  ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305
 
 # A local backend that answers on 127.0.0.1 with a fixed text, used to check
 # routing before real services move behind the proxy.

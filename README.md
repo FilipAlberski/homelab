@@ -17,6 +17,9 @@ services still run on hand-managed VMs. Next steps are on the
 - SSH accepted the automation key and rejected direct root login.
 - NGINX returned the test backend for its name, 404 for unknown names, and
   the backend port was closed from the network. SELinux stayed enforcing.
+- A Let's Encrypt wildcard certificate from the DNS-01 challenge verified
+  without `-k`. Only TLS 1.2 and 1.3 were accepted, HTTP/2 was negotiated, an
+  unknown TLS name was refused, and a renewal dry run reloaded NGINX.
 
 ## Architecture
 
@@ -46,6 +49,7 @@ ansible/
   roles/common/            timezone, chrony, firewalld, security updates, SSH hardening
   roles/bind/              BIND9 zones and local overrides, checked before every reload
   roles/nginx/             NGINX routing by host name, unknown names get 404
+  roles/certbot/           Let's Encrypt with Cloudflare DNS-01 and automatic renewal
 docs/
   architecture/  networking/  runbooks/  roadmap.md
 ```

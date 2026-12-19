@@ -10,7 +10,8 @@ server. Existing services have not moved behind NGINX yet.
 | Add the DNS and proxy VMs to scheduled backups and verify a recovery | Backups added, restore test planned |
 | Compare both resolvers and move VPN clients to the new DNS server | Done |
 | Route a sample service through NGINX and reject unknown hostnames | Done |
-| Move existing services behind NGINX with TLS | Planned |
+| Serve a test name over HTTPS with automatic renewal | Done |
+| Move existing services behind NGINX | Planned |
 | Run Terraform and Ansible checks on merge requests | Planned |
 | Provision an isolated CI runner | Planned |
 | Build, scan and release one application by image digest | Planned |
