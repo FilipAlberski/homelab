@@ -1,3 +1,8 @@
 ---
-nginx_tls_sites: "{{ nginx_sites | selectattr('tls', 'defined') | selectattr('tls') | list }}"
+nginx_site_keys: [name, upstream, redirect, tls, max_body, read_timeout, buffering, request_buffering, check_path]
+nginx_proxy_sites: "{{ nginx_sites | selectattr('upstream', 'defined') | list }}"
+nginx_redirect_sites: "{{ nginx_sites | selectattr('redirect', 'defined') | list }}"
+nginx_tls_sites: "{{ nginx_proxy_sites | selectattr('tls', 'defined') | selectattr('tls') | list }}"
+nginx_http_sites: "{{ nginx_proxy_sites | reject('in', nginx_tls_sites) | list }}"
+nginx_test_upstream_pattern: "^http://127[.]0[.]0[.]1:{{ nginx_test_backend_port }}/?$"
 nginx_tls_dir: "/etc/letsencrypt/live/{{ nginx_tls_cert_name }}"

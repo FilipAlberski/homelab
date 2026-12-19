@@ -1,0 +1,120 @@
+---
+# Render nginx.conf with sample sites and check the parts that protect the
+# backends: forwarded headers, per-site limits and redirects of old names.
+- name: Check the nginx role without a host
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../ansible/roles/nginx/defaults/main.yml
+    - ../ansible/roles/nginx/vars/main.yml
+  vars:
+    # vars_files outrank play vars, so the samples are set with set_fact below.
+    sample_sites:
+      - { name: test.lab.example, upstream: "http://127.0.0.1:8008" }
+      - name: app.example.com
+        upstream: http://10.20.0.20:3100
+        tls: true
+        max_body: 10m
+        read_timeout: 180s
+        buffering: false
+        check_path: /healthz
+      - { name: app.lab.example, redirect: "https://app.example.com" }
+    rendered: "{{ lookup('ansible.builtin.template', '../ansible/roles/nginx/templates/nginx.conf.j2') }}"
+    # Server blocks are indented by four spaces and end with "    }".
+    servers: "{{ rendered | regex_findall('(?s)\\n    server \\{\\n.*?\\n    \\}') }}"
+    app: "{{ servers | select('search', 'listen 443 ssl;') | select('search', 'server_name app.example.com;') | first }}"
+    test_site: "{{ servers | select('search', 'server_name test.lab.example;') | first }}"
+    old_name: "{{ servers | select('search', 'server_name app.lab.example;') | list }}"
+    ansible_managed: test
+    nginx_cases:
+    - why: valid sites
+      want: true
+      sites: "{{ nginx_sites }}"
+    - why: typo in an option name
+      want: false
+      sites: [{ name: a.example.com, upstream: "http://10.20.0.2", max_body_size: 10m }]
+    - why: upstream and redirect together
+      want: false
+      sites: [{ name: a.example.com, upstream: "http://10.20.0.2", redirect: "https://b.example.com" }]
+    - why: neither upstream nor redirect
+      want: false
+      sites: [{ name: a.example.com }]
+    - why: redirect with a path
+      want: false
+      sites: [{ name: a.example.com, redirect: "https://b.example.com/x" }]
+    - why: redirect with tls
+      want: false
+      sites: [{ name: a.example.com, redirect: "https://b.example.com", tls: true }]
+    - why: body size with a space
+      want: false
+      sites: [{ name: a.example.com, upstream: "http://10.20.0.2", max_body: "10 m" }]
+    - why: timeout with an unknown unit
+      want: false
+      sites: [{ name: a.example.com, upstream: "http://10.20.0.2", read_timeout: 3min }]
+    - why: buffering as a string
+      want: false
+      sites: [{ name: a.example.com, upstream: "http://10.20.0.2", buffering: "off" }]
+    - why: documentation address as upstream
+      want: false
+      sites: [{ name: a.example.com, upstream: "http://192.0.2.10:3000" }]
+    - why: duplicate names
+      want: false
+      sites:
+        - { name: a.example.com, upstream: "http://10.20.0.2" }
+        - { name: a.example.com, redirect: "https://b.example.com" }
+  tasks:
+    - name: Use the sample sites
+      ansible.builtin.set_fact:
+        nginx_sites: "{{ sample_sites }}"
+        nginx_tls_cert_name: example.com
+
+    - name: Check forwarded headers
+      ansible.builtin.assert:
+        that:
+          - "'proxy_add_x_forwarded_for' not in rendered"
+          - rendered.count('proxy_set_header X-Forwarded-For $remote_addr;') == 2
+          - rendered.count('proxy_set_header X-Real-IP $remote_addr;') == 2
+          - rendered.count('proxy_set_header X-Forwarded-Host $host;') == 2
+          - rendered.count('proxy_set_header X-Forwarded-Proto $scheme;') == 2
+          - rendered.count('proxy_set_header Connection $connection_upgrade;') == 2
+          - "'map $http_upgrade $connection_upgrade' in rendered"
+
+    - name: Check per-site limits and defaults
+      ansible.builtin.assert:
+        that:
+          - "'client_max_body_size 10m;' in app"
+          - "'proxy_read_timeout 180s;' in app"
+          - "'proxy_send_timeout 180s;' in app"
+          - "'proxy_buffering off;' in app"
+          - "'proxy_request_buffering on;' in app"
+          - "'client_max_body_size 1m;' in test_site"
+          - "'proxy_read_timeout 60s;' in test_site"
+          - "'proxy_buffering on;' in test_site"
+
+    - name: Check the redirect of the old name
+      ansible.builtin.assert:
+        that:
+          - old_name | length == 1
+          - "'listen 80;' in old_name[0]"
+          - "'return 301 https://app.example.com$request_uri;' in old_name[0]"
+          - "'proxy_pass' not in old_name[0]"
+
+    - name: Start with no results
+      ansible.builtin.set_fact:
+        nginx_case_results: []
+
+    - name: Run the site checks on good and bad input
+      ansible.builtin.include_tasks: nginx-validate-case.yml
+      loop: "{{ nginx_cases }}"
+      loop_control:
+        loop_var: case
+        label: "{{ case.why }}"
+
+    - name: Compare each case with the expected result
+      ansible.builtin.assert:
+        that: item.0.passed == item.1.want
+        fail_msg: "{{ item.0.why }}: passed={{ item.0.passed }}, expected {{ item.1.want }}"
+        quiet: true
+      loop: "{{ nginx_case_results | zip(nginx_cases) | list }}"
+      loop_control:
+        label: "{{ item.0.why }}"

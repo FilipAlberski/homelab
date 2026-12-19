@@ -1,16 +1,6 @@
 ---
 - name: Check the sites before writing the configuration
-  ansible.builtin.assert:
-    that:
-      - item.name is match('^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z0-9-]+$')
-      - item.upstream is match('^https?://[a-z0-9.-]+(:[0-9]{1,5})?(/.*)?$')
-      - item.upstream is not search('//(192[.]0[.]2|198[.]51[.]100|203[.]0[.]113)[.]')
-      - nginx_sites | map(attribute='name') | select('equalto', item.name) | list | length == 1
-      - item.tls | default(false) is boolean
-    fail_msg: Use unique host names and an http(s) upstream with a real address.
-  loop: "{{ nginx_sites }}"
-  loop_control:
-    label: "{{ item.name }}"
+  ansible.builtin.include_tasks: validate.yml
 
 - name: Require the certificate for TLS sites
   ansible.builtin.stat:
@@ -85,7 +75,7 @@
 
 - name: Request each HTTP site by name from the controller
   ansible.builtin.uri:
-    url: "http://{{ hostvars[inventory_hostname].ansible_host }}/"
+    url: "http://{{ hostvars[inventory_hostname].ansible_host }}{{ item.check_path | default('/') }}"
     headers:
       Host: "{{ item.name }}"
     status_code: [200, 301, 302, 401, 403]
@@ -97,9 +87,9 @@
   register: nginx_site_check
   failed_when: >-
     nginx_site_check.status not in [200, 301, 302, 401, 403]
-    or (item.upstream is search('//127[.]0[.]0[.]1:' ~ nginx_test_backend_port ~ '(/|$)')
+    or (item.upstream is match(nginx_test_upstream_pattern)
         and nginx_test_backend_text not in nginx_site_check.content)
-  loop: "{{ nginx_sites | reject('in', nginx_tls_sites) | list }}"
+  loop: "{{ nginx_http_sites }}"
   loop_control:
     label: "{{ item.name }}"
 
@@ -113,6 +103,72 @@
   delegate_to: localhost
   vars:
     ansible_become: false
+
+- name: Verify that old names redirect with the path kept
+  ansible.builtin.uri:
+    url: "http://{{ hostvars[inventory_hostname].ansible_host }}/check?x=1"
+    headers:
+      Host: "{{ item.name }}"
+    follow_redirects: none
+    status_code: 301
+    timeout: 5
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: nginx_old_name_check
+  failed_when: >-
+    nginx_old_name_check.status != 301
+    or nginx_old_name_check.location != item.redirect ~ '/check?x=1'
+  loop: "{{ nginx_redirect_sites }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# Forged X-Forwarded-* from a client must not reach the backend: NGINX is the
+# only proxy, so it sets these headers itself.
+- name: Send forged forwarded headers to the test backend
+  ansible.builtin.command:
+    argv:
+      - curl
+      - --silent
+      - --show-error
+      - --fail
+      - --max-time
+      - "10"
+      - --resolve
+      - "{{ item.name }}:{{ '443' if item.tls | default(false) else '80' }}:{{ hostvars[inventory_hostname].ansible_host }}"
+      - --header
+      - "X-Forwarded-For: 203.0.113.9"
+      - --header
+      - "X-Forwarded-Host: forged.invalid"
+      - --header
+      - "X-Forwarded-Proto: gopher"
+      - "{{ 'https' if item.tls | default(false) else 'http' }}://{{ item.name }}/headers"
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: nginx_header_check
+  changed_when: false
+  loop: "{{ nginx_proxy_sites | selectattr('upstream', 'match', nginx_test_upstream_pattern) | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Require headers set by the proxy
+  vars:
+    nginx_seen: "{{ dict(item.stdout | trim | split(' ') | map('split', '=', 1)) }}"
+  ansible.builtin.assert:
+    that:
+      - nginx_seen.xff is match('^[0-9a-f.:]+$')
+      - nginx_seen.xff == nginx_seen.real
+      - nginx_seen.host == item.item.name
+      - nginx_seen.proto == ('https' if item.item.tls | default(false) else 'http')
+      - nginx_seen.port == ('443' if item.item.tls | default(false) else '80')
+    fail_msg: "The backend saw: {{ item.stdout | trim }}"
+    quiet: true
+  # In check mode curl does not run and the old configuration is still live.
+  when: not ansible_check_mode
+  loop: "{{ nginx_header_check.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
 
 - name: Request each TLS site with certificate checks and HTTP/2
   ansible.builtin.command:
@@ -129,7 +185,7 @@
       - /dev/null
       - --write-out
       - "%{http_code} %{http_version}"
-      - "https://{{ item.name }}/"
+      - "https://{{ item.name }}{{ item.check_path | default('/') }}"
   delegate_to: localhost
   vars:
     ansible_become: false

@@ -1,0 +1,16 @@
+---
+# One case for nginx-template-test.yml: run the role's site checks.
+- name: "Validate case: {{ case.why }}"
+  block:
+    - name: Use the sites of this case
+      ansible.builtin.set_fact:
+        nginx_sites: "{{ case.sites }}"
+    - name: Run the role's site checks
+      ansible.builtin.include_tasks: ../ansible/roles/nginx/tasks/validate.yml
+    - name: Record that the case passed
+      ansible.builtin.set_fact:
+        nginx_case_results: "{{ nginx_case_results + [{'why': case.why, 'passed': true}] }}"
+  rescue:
+    - name: Record that the case failed
+      ansible.builtin.set_fact:
+        nginx_case_results: "{{ nginx_case_results + [{'why': case.why, 'passed': false}] }}"
