@@ -1,0 +1,9 @@
+---
+certbot_certonly: >-
+  {{ ['certbot', 'certonly', '--non-interactive', '--agree-tos',
+      '--register-unsafely-without-email',
+      '--dns-cloudflare', '--dns-cloudflare-credentials', certbot_credentials,
+      '--dns-cloudflare-propagation-seconds', certbot_propagation_seconds | string,
+      '--key-type', certbot_key_type, '--elliptic-curve', certbot_elliptic_curve,
+      '--cert-name', certbot_cert_name]
+     + (certbot_domains | map('regex_replace', '^', '--domains=') | list) }}

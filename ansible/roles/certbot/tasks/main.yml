@@ -1,0 +1,93 @@
+---
+- name: Check the certificate settings
+  ansible.builtin.assert:
+    that:
+      - certbot_domains | length > 0
+      - certbot_domains | select('match', '^(\*[.])?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,}$') | list | length
+        == certbot_domains | length
+      - certbot_cert_name is match('^[a-z0-9.-]+$')
+      - certbot_cert_name != 'example.com'
+
+- name: Enable EPEL
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+
+- name: Install Certbot with the Cloudflare DNS plugin
+  ansible.builtin.dnf:
+    name: [certbot, python3-certbot-dns-cloudflare]
+    state: present
+
+- name: Sync the Cloudflare token only on explicit request
+  ansible.builtin.import_tasks: secret.yml
+  tags: [never, acme_secret]
+
+- name: Read the credentials file state
+  ansible.builtin.stat:
+    path: "{{ certbot_credentials }}"
+  register: certbot_credentials_stat
+
+- name: Require root-only credentials
+  ansible.builtin.assert:
+    that:
+      - certbot_credentials_stat.stat.exists
+      - certbot_credentials_stat.stat.pw_name == 'root'
+      - certbot_credentials_stat.stat.gr_name == 'root'
+      - certbot_credentials_stat.stat.mode == '0600'
+    fail_msg: "Run: make acme-secret ENV=<env> HOST={{ inventory_hostname }}"
+
+- name: Create the deploy hook directory
+  ansible.builtin.file:
+    path: /etc/letsencrypt/renewal-hooks/deploy
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Reload NGINX after each renewal
+  ansible.builtin.template:
+    src: reload-nginx.sh.j2
+    dest: /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Test issuance against the staging CA without saving a certificate
+  ansible.builtin.command:
+    argv: "{{ certbot_certonly + ['--dry-run'] }}"
+  changed_when: false
+  when: certbot_dry_run | bool
+
+- name: Stop here after the dry run
+  ansible.builtin.meta: end_host
+  when: certbot_dry_run | bool
+
+- name: Issue the certificate once; renewals belong to the timer
+  ansible.builtin.command:
+    argv: "{{ certbot_certonly }}"
+    creates: "/etc/letsencrypt/renewal/{{ certbot_cert_name }}.conf"
+
+- name: Run certbot renew twice a day
+  ansible.builtin.systemd_service:
+    name: certbot-renew.timer
+    state: started
+    enabled: true
+
+- name: Read the issued certificate
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ certbot_cert_name }}/fullchain.pem"
+  register: certbot_fullchain
+
+- name: Require at least 30 days of validity
+  when: certbot_fullchain.stat.exists or not ansible_check_mode
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - x509
+      - -checkend
+      - "2592000"
+      - -noout
+      - -in
+      - "/etc/letsencrypt/live/{{ certbot_cert_name }}/fullchain.pem"
+  changed_when: false
+  check_mode: false

@@ -11,7 +11,8 @@ A host outage affects every VM.
 | Virtual machines | Terraform, `bpg/proxmox` | VM shape, disks, network, first-boot cloud-init |
 | Guest configuration | Ansible | Everything inside the guest after first boot |
 | Internal DNS | BIND9 | Local A records, recursive queries and DNSSEC validation |
-| Reverse proxy | NGINX | Routing by host name, 404 for unknown names |
+| Reverse proxy | NGINX | Routing by host name, 404 for unknown names, TLS |
+| Certificates | Certbot | Let's Encrypt via Cloudflare DNS-01, renewal timer |
 | Applications (planned) | Kubernetes + GitOps | Workloads, rolled out from Git |
 | Observability (planned) | Prometheus, Grafana, Alertmanager | Metrics, dashboards, alerts |
 

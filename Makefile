@@ -29,7 +29,7 @@ help: ## Show this help
 # --- Checks that need no infrastructure access --------------------------------
 
 .PHONY: check
-check: fmt-check ansible-syntax workflow-test dns-compare-test bind-rpz-test tf-validate ## Check both environments without contacting Proxmox
+check: fmt-check ansible-syntax workflow-test dns-compare-test bind-rpz-test acme-secret-test tf-validate ## Check both environments without contacting Proxmox
 
 .PHONY: workflow-test
 workflow-test: ## Test plan guards and token handling with local stand-ins
@@ -42,6 +42,10 @@ dns-compare-test: ## Test the resolver comparison script with a fake dig
 .PHONY: bind-rpz-test
 bind-rpz-test: ## Render the bind templates and check which names reach the policy zone
 	ansible-playbook tests/bind-rpz-test.yml
+
+.PHONY: acme-secret-test
+acme-secret-test: ## Check that make acme-secret only copies the token
+	bash tests/acme-secret-tags-test.sh
 
 .PHONY: fmt
 fmt: ## Format Terraform files
@@ -114,6 +118,12 @@ site: ## Configure managed hosts in ENV using its private inventory
 	@test -f $(ANSIBLE_DIR)/$(INVENTORY) || { echo "Missing $(INVENTORY)"; exit 1; }
 	@set -e; vms="$$(terraform -chdir=$(TF_DIR) output -json vms)"; \
 	cd $(ANSIBLE_DIR) && TF_MANAGED_VMS="$$vms" ansible-playbook -i $(INVENTORY) $(SITE_OPTIONS) playbooks/site.yml
+
+.PHONY: acme-secret
+acme-secret: ## Copy only the Cloudflare token for Certbot from 1Password to HOST
+	@[[ "$$HOST" =~ ^[a-z][a-z0-9-]*-[0-9]{2}$$ ]] || { echo "Specify HOST=role-01"; exit 1; }
+	@command -v op >/dev/null || { echo "Install the 1Password CLI (op) first."; exit 1; }
+	@$(MAKE) site SITE_OPTIONS="--tags acme_secret --limit $$HOST"
 
 .PHONY: console
 console: ## Sync console passwords from 1Password for HOST (ROOT=1 includes root)

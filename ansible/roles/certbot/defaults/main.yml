@@ -1,0 +1,15 @@
+---
+# One certificate, issued with the Cloudflare DNS-01 challenge.
+certbot_cert_name: example.com
+certbot_domains: [example.com, "*.example.com"]
+certbot_key_type: ecdsa
+certbot_elliptic_curve: secp256r1
+certbot_propagation_seconds: 30
+
+# 1Password reference of the Cloudflare API token (Zone DNS Edit on one zone).
+# Read on the controller only by `make acme-secret`; never stored in Git.
+certbot_cloudflare_token_ref: op://homelab/cloudflare-acme/password
+certbot_credentials: /etc/letsencrypt/cloudflare.ini
+
+# true: run certonly --dry-run against the staging CA and stop this host's play.
+certbot_dry_run: false

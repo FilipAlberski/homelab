@@ -27,4 +27,6 @@
 - name: Configure the reverse proxy
   hosts: proxy
   roles:
+    - role: certbot
+      when: certbot_enabled | default(false)
     - nginx

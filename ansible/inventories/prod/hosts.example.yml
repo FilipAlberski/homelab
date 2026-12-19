@@ -26,6 +26,8 @@ all:
         proxy:
           vars:
             nginx_test_name: test.prod.example
+            # HTTPS with Certbot and Cloudflare DNS-01, see roles/certbot/README.md
+            certbot_enabled: false
           hosts:
             proxy-01:
               ansible_host: 192.0.2.211

@@ -6,10 +6,25 @@
       - item.upstream is match('^https?://[a-z0-9.-]+(:[0-9]{1,5})?(/.*)?$')
       - item.upstream is not search('//(192[.]0[.]2|198[.]51[.]100|203[.]0[.]113)[.]')
       - nginx_sites | map(attribute='name') | select('equalto', item.name) | list | length == 1
+      - item.tls | default(false) is boolean
     fail_msg: Use unique host names and an http(s) upstream with a real address.
   loop: "{{ nginx_sites }}"
   loop_control:
     label: "{{ item.name }}"
+
+- name: Require the certificate for TLS sites
+  ansible.builtin.stat:
+    path: "{{ nginx_tls_dir }}/fullchain.pem"
+  register: nginx_tls_cert
+  when: nginx_tls_sites | length > 0
+
+- name: Stop before writing TLS sites without a certificate
+  ansible.builtin.assert:
+    that:
+      - nginx_tls_cert_name | length > 0
+      - nginx_tls_cert.stat.exists
+    fail_msg: Issue the certificate first (certbot role) or remove tls from the sites.
+  when: nginx_tls_sites | length > 0
 
 - name: Install NGINX and the SELinux module dependency
   ansible.builtin.dnf:
@@ -61,7 +76,14 @@
     immediate: true
     state: enabled
 
-- name: Request each site by name from the controller
+- name: Allow HTTPS only while TLS sites exist
+  ansible.posix.firewalld:
+    service: https
+    permanent: true
+    immediate: true
+    state: "{{ 'enabled' if nginx_tls_sites else 'disabled' }}"
+
+- name: Request each HTTP site by name from the controller
   ansible.builtin.uri:
     url: "http://{{ hostvars[inventory_hostname].ansible_host }}/"
     headers:
@@ -77,7 +99,7 @@
     nginx_site_check.status not in [200, 301, 302, 401, 403]
     or (item.upstream is search('//127[.]0[.]0[.]1:' ~ nginx_test_backend_port ~ '(/|$)')
         and nginx_test_backend_text not in nginx_site_check.content)
-  loop: "{{ nginx_sites }}"
+  loop: "{{ nginx_sites | reject('in', nginx_tls_sites) | list }}"
   loop_control:
     label: "{{ item.name }}"
 
@@ -91,3 +113,68 @@
   delegate_to: localhost
   vars:
     ansible_become: false
+
+- name: Request each TLS site with certificate checks and HTTP/2
+  ansible.builtin.command:
+    argv:
+      - curl
+      - --silent
+      - --show-error
+      - --http2
+      - --max-time
+      - "10"
+      - --resolve
+      - "{{ item.name }}:443:{{ hostvars[inventory_hostname].ansible_host }}"
+      - --output
+      - /dev/null
+      - --write-out
+      - "%{http_code} %{http_version}"
+      - "https://{{ item.name }}/"
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: nginx_https_check
+  changed_when: false
+  failed_when: nginx_https_check.rc != 0 or nginx_https_check.stdout != '200 2'
+  loop: "{{ nginx_tls_sites }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Verify that plain HTTP redirects TLS sites to HTTPS
+  ansible.builtin.uri:
+    url: "http://{{ hostvars[inventory_hostname].ansible_host }}/check"
+    headers:
+      Host: "{{ item.name }}"
+    follow_redirects: none
+    status_code: 301
+    timeout: 5
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: nginx_redirect_check
+  failed_when: >-
+    nginx_redirect_check.status != 301
+    or nginx_redirect_check.location != 'https://' ~ item.name ~ '/check'
+  loop: "{{ nginx_tls_sites }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Verify that an unknown TLS name is refused during the handshake
+  ansible.builtin.command:
+    argv:
+      - curl
+      - --silent
+      - --insecure
+      - --max-time
+      - "10"
+      - --resolve
+      - "unknown.invalid:443:{{ hostvars[inventory_hostname].ansible_host }}"
+      - https://unknown.invalid/
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: nginx_sni_check
+  changed_when: false
+  # curl 35: TLS connect error
+  failed_when: nginx_sni_check.rc != 35
+  when: nginx_tls_sites | length > 0

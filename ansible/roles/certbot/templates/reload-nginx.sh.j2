@@ -1,0 +1,8 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Certbot runs this after a renewal. A broken configuration keeps the old
+# certificate in memory instead of taking the proxy down.
+set -euo pipefail
+/usr/sbin/nginx -t -q
+/usr/bin/systemctl reload nginx
+logger -t certbot-deploy "Reloaded nginx for ${RENEWED_LINEAGE:-unknown lineage}"
