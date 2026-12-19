@@ -13,6 +13,10 @@ TF_PLAN := $(TF_DIR)/.tfplan
 TF_PLAN_SUM := $(TF_DIR)/.tfplan.sources.sha256
 ANSIBLE_DIR := ansible
 INVENTORY := inventories/$(ENV)/hosts.yml
+OP_VAULT ?= homelab
+ROOT = 0
+CHECK = 0
+export HOST OP_VAULT ROOT CHECK
 
 # Checksum of everything that shapes a plan. apply refuses a plan whose sources changed.
 tf_sources_sum = find terraform/modules $(TF_DIR) -type f \( -name '*.tf' -o -name '*.tfvars' -o -name '.terraform.lock.hcl' \) -not -path '*/.terraform/*' -print0 \
@@ -88,4 +92,11 @@ deps: ## Install pinned Ansible collections
 site: ## Configure managed hosts in ENV using its private inventory
 	@test -f $(ANSIBLE_DIR)/$(INVENTORY) || { echo "Missing $(INVENTORY)"; exit 1; }
 	@set -e; vms="$$(terraform -chdir=$(TF_DIR) output -json vms)"; \
-	cd $(ANSIBLE_DIR) && TF_MANAGED_VMS="$$vms" ansible-playbook -i $(INVENTORY) playbooks/site.yml
+	cd $(ANSIBLE_DIR) && TF_MANAGED_VMS="$$vms" ansible-playbook -i $(INVENTORY) $(SITE_OPTIONS) playbooks/site.yml
+
+.PHONY: console
+console: ## Sync console passwords from 1Password for HOST (ROOT=1 includes root)
+	@[[ "$$HOST" =~ ^[a-z][a-z0-9-]*-[0-9]{2}$$ && "$$ROOT" =~ ^[01]$$ && "$$CHECK" =~ ^[01]$$ ]] || \
+	{ echo "Specify HOST=role-01 and use 0 or 1 for ROOT and CHECK"; exit 1; }
+	@command -v op >/dev/null || { echo "Install the 1Password CLI (op) first."; exit 1; }
+	@$(MAKE) site SITE_OPTIONS="--tags console --limit $$HOST $(if $(filter 1,$(CHECK)),--check)"

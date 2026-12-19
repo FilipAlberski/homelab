@@ -13,3 +13,21 @@ Keep an existing session open until a new SSH login succeeds.
 | `common_packages` | see defaults | Baseline packages |
 | `common_dnf_automatic_upgrade_type` | `security` | `security` or `default` |
 | `common_kdump_enabled` | `null` | `true` or `false` manages kdump; `null` leaves it alone |
+
+## Console passwords
+
+Install the [1Password CLI](https://developer.1password.com/docs/cli/get-started/)
+and enable desktop integration. The controller needs Python 3 and OpenSSL with
+`passwd -6`. Create two Login items in the `homelab` vault, `ansible` and `root`,
+with different passwords. Both environments use the same items by default.
+Override the vault with `OP_VAULT`. Each VM uses its own salt.
+
+```sh
+op whoami
+make console ENV=prod HOST=dns-01 ROOT=1 CHECK=1
+make console ENV=prod HOST=dns-01 ROOT=1
+```
+
+Omit `ROOT=1` to leave root unchanged. Keep SSH open while testing the
+Proxmox console. SSH stays key-only. After a rebuild or password rotation,
+rerun the command for each affected VM. Regular `make site` runs skip password management.

@@ -89,3 +89,7 @@
     # service_facts reports a failed unit as status 'failed' (state is 'stopped').
     - ansible_facts.services['kdump.service'].status | default('') == 'failed'
   changed_when: true
+
+- name: Sync console passwords only on explicit request
+  ansible.builtin.import_tasks: console.yml
+  tags: [never, console]

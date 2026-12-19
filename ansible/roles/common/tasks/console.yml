@@ -1,0 +1,35 @@
+---
+- name: Require a single managed host and the expected login account
+  ansible.builtin.assert:
+    that:
+      - ansible_play_hosts_all == [inventory_hostname]
+      - inventory_hostname == lookup('ansible.builtin.env', 'HOST')
+      - ansible_user == 'ansible'
+      - ansible_facts.machine_id | default('') | length > 0
+
+- name: Read all requested console hashes on the controller before updating accounts
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ playbook_dir }}/../scripts/console_hashes.py"
+      - "{{ lookup('ansible.builtin.env', 'OP_VAULT') }}"
+      - "{{ inventory_hostname }}"
+      - "{{ hostvars[inventory_hostname].ansible_facts.machine_id }}"
+      - "{{ lookup('ansible.builtin.env', 'ROOT') }}"
+    expand_argument_vars: false
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: common_console_result
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Set local console passwords without changing SSH policy
+  ansible.builtin.user:
+    name: "{{ item.key }}"
+    password: "{{ item.value }}"
+    update_password: always
+  loop: "{{ common_console_result.stdout | from_json | dict2items }}"
+  no_log: true
+  diff: false
