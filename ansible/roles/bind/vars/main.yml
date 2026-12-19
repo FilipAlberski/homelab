@@ -1,5 +1,8 @@
 ---
 bind_all_records: "{{ bind_records + bind_extra_records }}"
+# Records with rpz: false stay in the local zone only.
+bind_rpz_excluded: "{{ bind_all_records | selectattr('rpz', 'defined') | rejectattr('rpz') | list }}"
+bind_rpz_records: "{{ bind_all_records | reject('in', bind_rpz_excluded) | list }}"
 # The first zone keeps the original A-only records; extra zones follow.
 bind_zones: "{{ [{'name': bind_zone, 'records': bind_all_records}] + bind_extra_zones }}"
 # Check mode returns no checksum for a changed template.

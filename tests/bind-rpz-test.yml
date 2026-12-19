@@ -1,0 +1,57 @@
+---
+# Render the bind templates with sample data and check which names reach the
+# response policy zone. Runs offline: ansible-playbook tests/bind-rpz-test.yml
+- name: Check response policy zone generation
+  hosts: localhost
+  gather_facts: false
+  vars:
+    role: "{{ playbook_dir }}/../ansible/roles/bind"
+  tasks:
+    - name: Load role defaults
+      ansible.builtin.include_vars: "{{ role }}/defaults/main.yml"
+
+    - name: Set sample records
+      ansible.builtin.set_fact:
+        bind_zone: lab.example
+        bind_ns_address: 192.0.2.10
+        bind_records:
+          - { name: proxy, type: A, value: 192.0.2.11 }
+          - { name: test, type: A, value: 192.0.2.11, rpz: false }
+        bind_extra_records:
+          - { name: app, type: A, value: 192.0.2.12, rpz: true }
+        bind_rpz_domains: [example.com]
+
+    - name: Load derived role variables
+      ansible.builtin.include_vars: "{{ role }}/vars/main.yml"
+
+    - name: Create a scratch directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: scratch
+
+    - name: Render the zone and the policy zone
+      ansible.builtin.template:
+        src: "{{ role }}/templates/{{ item.src }}"
+        dest: "{{ scratch.path }}/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - { src: zone.j2, dest: lab.zone }
+        - { src: rpz.zone.j2, dest: rpz.zone }
+      vars:
+        bind_z: "{{ bind_zones[0] }}"
+
+    - name: Keep test local and override only the other names
+      ansible.builtin.assert:
+        that:
+          - "'test IN A 192.0.2.11' in lookup('file', scratch.path ~ '/lab.zone')"
+          - "'proxy IN A 192.0.2.11' in lookup('file', scratch.path ~ '/lab.zone')"
+          - "'test.example.com' not in lookup('file', scratch.path ~ '/rpz.zone')"
+          - "'proxy.example.com IN A 192.0.2.11' in lookup('file', scratch.path ~ '/rpz.zone')"
+          - "'app.example.com IN A 192.0.2.12' in lookup('file', scratch.path ~ '/rpz.zone')"
+          - bind_rpz_excluded | map(attribute='name') | list == ['test']
+          - bind_rpz_records | map(attribute='name') | list == ['proxy', 'app']
+
+    - name: Remove the scratch directory
+      ansible.builtin.file:
+        path: "{{ scratch.path }}"
+        state: absent
