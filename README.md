@@ -3,9 +3,10 @@
 Terraform provisions Rocky Linux VMs on a single Proxmox node. Ansible
 configures the guests and runs DNS checks from the control machine.
 
-**One production VM** serves an internal zone with BIND9.
-The existing resolver still handles client traffic while I test the new
-server directly. NGINX follows the DNS migration on the [roadmap](docs/roadmap.md).
+**Two production VMs** run BIND9 and NGINX. VPN clients use the BIND9
+server for local names. NGINX routes a test name to a local backend; existing
+services still run on hand-managed VMs. Next steps are on the
+[roadmap](docs/roadmap.md).
 
 ## What I verified
 
@@ -14,6 +15,8 @@ server directly. NGINX follows the DNS migration on the [roadmap](docs/roadmap.m
 - BIND9 returned the expected local A records and NXDOMAIN for a missing
   name. External lookups also worked after a cache flush.
 - SSH accepted the automation key and rejected direct root login.
+- NGINX returned the test backend for its name, 404 for unknown names, and
+  the backend port was closed from the network. SELinux stayed enforcing.
 
 ## Architecture
 
@@ -23,8 +26,9 @@ flowchart LR
   PVE -->|Clone cloud-init template| VM[Rocky Linux VM]
   AN[Ansible] -->|SSH| VM
   VM --> DNS[BIND9]
-  TEST[Controller] -->|Direct DNS queries| DNS
-  CLIENT[Network clients] --> OLD[Existing resolver]
+  VM --> PROXY[NGINX]
+  CLIENT[VPN clients] -->|Split DNS| DNS
+  CLIENT -->|HTTP by host name| PROXY
 ```
 
 See the [host layout](docs/architecture/overview.md) and
@@ -38,9 +42,10 @@ terraform/
   environments/{lab,prod}/ separate state, VM maps and plans
 ansible/
   inventories/{lab,prod}/  separate example inventories
-  playbooks/site.yml       baseline for every host, then BIND9 on the dns group
+  playbooks/site.yml       baseline for every host, BIND9 on dns, NGINX on proxy
   roles/common/            timezone, chrony, firewalld, security updates, SSH hardening
-  roles/bind/              BIND9 with one internal zone, checked before every reload
+  roles/bind/              BIND9 zones and local overrides, checked before every reload
+  roles/nginx/             NGINX routing by host name, unknown names get 404
 docs/
   architecture/  networking/  runbooks/  roadmap.md
 ```

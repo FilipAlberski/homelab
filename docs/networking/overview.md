@@ -1,8 +1,7 @@
 # Network
 
-- VPN clients reach local names through split DNS on the existing resolver.
-  VMs use the router and a public resolver. Ansible queries the new BIND9
-  server directly during the migration.
+- VPN clients reach local names through split DNS on the BIND9 server.
+  VMs use the router and a public resolver.
 - VMs get **static addresses from cloud-init**, never DHCP. In Terraform the last
   octet equals the VM's `host_number`, so an address can be read from the VM map.
 - The Proxmox bridge `vmbr0` is untagged today; the VM module already accepts a

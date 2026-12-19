@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: nginx
+  author: homelab
+  description: NGINX reverse proxy that routes by host name
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: EL
+      versions: ["10"]
+dependencies: []

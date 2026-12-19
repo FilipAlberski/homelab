@@ -1,0 +1,13 @@
+---
+# Sites routed by host name. Requests for any other name get 404 from the
+# default server. Example: { name: app.example, upstream: http://192.0.2.20:3000 }
+nginx_sites: []
+
+# A local backend that answers on 127.0.0.1 with a fixed text, used to check
+# routing before real services move behind the proxy.
+nginx_test_backend: true
+nginx_test_backend_port: 8008
+nginx_test_backend_text: homelab test backend
+
+# SELinux blocks connections from nginx to other hosts and ports by default.
+nginx_selinux_network_connect: true

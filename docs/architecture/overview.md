@@ -11,6 +11,7 @@ A host outage affects every VM.
 | Virtual machines | Terraform, `bpg/proxmox` | VM shape, disks, network, first-boot cloud-init |
 | Guest configuration | Ansible | Everything inside the guest after first boot |
 | Internal DNS | BIND9 | Local A records, recursive queries and DNSSEC validation |
+| Reverse proxy | NGINX | Routing by host name, 404 for unknown names |
 | Applications (planned) | Kubernetes + GitOps | Workloads, rolled out from Git |
 | Observability (planned) | Prometheus, Grafana, Alertmanager | Metrics, dashboards, alerts |
 
@@ -19,6 +20,7 @@ after creation so that it never fights Ansible or an operator's intentional stop
 
 ## Backups
 
-The host backup job uses an explicit list of VMIDs. The new DNS VM still
-needs to be added and restored in isolation to verify recovery. Terraform
+The host backup job uses an explicit list of VMIDs, so every new VM has to
+be added to it. The DNS and proxy VMs are on the list; a restore in isolation
+is still planned. Terraform
 state is local to each environment and needs a separate backup.
