@@ -18,3 +18,8 @@
   hosts: all
   roles:
     - common
+
+- name: Configure the DNS server
+  hosts: dns
+  roles:
+    - bind

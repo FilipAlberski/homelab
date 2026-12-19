@@ -1,0 +1,17 @@
+---
+# Zone served by this server. Clients that use it also get recursion for other names.
+bind_zone: lab.example
+bind_ns_name: ns1
+bind_ns_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+
+# Records in bind_zone, e.g. { name: app, type: A, value: 192.0.2.211 }
+bind_records: []
+
+bind_clients: [localhost]
+bind_allow_query: "{{ bind_clients }}"
+bind_allow_recursion: "{{ bind_clients }}"
+bind_forwarders: []
+bind_ttl: 300
+
+# Use IPv4 transport when the guest has no default IPv6 route.
+bind_ipv4_only: "{{ ansible_facts['default_ipv6'] | default({}) | length == 0 }}"

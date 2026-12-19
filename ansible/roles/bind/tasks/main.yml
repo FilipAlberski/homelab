@@ -1,0 +1,119 @@
+---
+- name: Require one IPv4 address per host and reserve the nameserver label
+  ansible.builtin.assert:
+    that:
+      - bind_records | length > 0
+      - bind_records | map(attribute='name') | unique | length == bind_records | length
+      - bind_ns_name not in (bind_records | map(attribute='name') | list)
+
+- name: Check record format before writing the zone
+  ansible.builtin.assert:
+    that:
+      - item.type == 'A'
+      - item.name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
+      - item.value is match('^[0-9]+([.][0-9]+){3}$')
+      - item.value is not match('^(192[.]0[.]2|198[.]51[.]100|203[.]0[.]113)[.]')
+    fail_msg: Set real IPv4 addresses in the private inventory before deployment.
+  loop: "{{ bind_records }}"
+
+- name: Install BIND9
+  ansible.builtin.dnf:
+    name: [bind, bind-utils]
+    state: present
+
+- name: Write the zone file
+  ansible.builtin.template:
+    src: zone.j2
+    dest: "/var/named/{{ bind_zone }}.zone"
+    owner: root
+    group: named
+    mode: "0640"
+    validate: "/usr/bin/named-checkzone {{ bind_zone }} %s"
+  register: bind_zone_file
+
+- name: Check named.conf with the installed zone before replacing it
+  ansible.builtin.template:
+    src: named.conf.j2
+    dest: /etc/named.conf
+    owner: root
+    group: named
+    mode: "0640"
+    validate: /usr/bin/named-checkconf -z %s
+  register: bind_config_file
+
+- name: Set named startup options
+  ansible.builtin.lineinfile:
+    path: /etc/sysconfig/named
+    regexp: '^OPTIONS='
+    line: 'OPTIONS="{{ "-4" if bind_ipv4_only | bool else "" }}"'
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart named
+
+- name: Start named
+  ansible.builtin.systemd_service:
+    name: named
+    state: started
+    enabled: true
+
+# A previous run may have stopped after writing the files but before reload.
+- name: Compare both files with the last successful reload
+  ansible.builtin.copy:
+    content: "{{ bind_zone_file.checksum }} {{ bind_config_file.checksum }}\n"
+    dest: /var/named/.ansible-loaded
+    mode: "0600"
+  check_mode: true
+  diff: false
+  notify: Reload named
+
+- name: Load the configuration before opening the firewall
+  ansible.builtin.meta: flush_handlers
+
+- name: Allow DNS through the firewall
+  ansible.posix.firewalld:
+    service: dns
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Query each A record from the controller over the network
+  ansible.builtin.command:
+    argv:
+      - dig
+      - "@{{ hostvars[inventory_hostname].ansible_host }}"
+      - +norecurse
+      - +short
+      - +tries=1
+      - +time=3
+      - "{{ item.name }}.{{ bind_zone }}."
+      - A
+  delegate_to: localhost
+  vars:
+    # Task vars beat ansible_become from the inventory; the controller needs no sudo.
+    ansible_become: false
+  register: bind_dig
+  changed_when: false
+  failed_when: bind_dig.rc != 0 or bind_dig.stdout_lines != [item.value]
+  loop: "{{ bind_records }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Verify that an unknown name returns NXDOMAIN
+  ansible.builtin.command:
+    argv:
+      - dig
+      - "@{{ hostvars[inventory_hostname].ansible_host }}"
+      - +norecurse
+      - +tries=1
+      - +time=3
+      - "_missing.{{ bind_zone }}."
+      - A
+  delegate_to: localhost
+  vars:
+    # Task vars beat ansible_become from the inventory; the controller needs no sudo.
+    ansible_become: false
+  register: bind_missing
+  changed_when: false
+  failed_when: "bind_missing.rc != 0 or 'status: NXDOMAIN' not in bind_missing.stdout"

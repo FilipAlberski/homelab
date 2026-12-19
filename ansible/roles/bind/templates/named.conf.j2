@@ -1,0 +1,29 @@
+// {{ ansible_managed }}
+options {
+    listen-on port 53 { any; };
+    listen-on-v6 port 53 { ::1; };
+    directory "/var/named";
+    allow-query { {% for a in bind_allow_query %}{{ a }}; {% endfor %}};
+    allow-recursion { {% for a in bind_allow_recursion %}{{ a }}; {% endfor %}};
+    recursion yes;
+{% if bind_forwarders %}
+    forwarders { {% for f in bind_forwarders %}{{ f }}; {% endfor %}};
+{% endif %}
+    dnssec-validation auto;
+    pid-file "/run/named/named.pid";
+};
+
+logging {
+    channel default_log {
+        file "data/named.run";
+        severity info;
+    };
+    category default { default_log; };
+};
+
+zone "{{ bind_zone }}" IN {
+    type primary;
+    file "{{ bind_zone }}.zone";
+    allow-transfer { none; };
+    allow-update { none; };
+};

@@ -1,0 +1,14 @@
+; {{ ansible_managed }}
+; No secondaries, so the serial only has to change with the records.
+$TTL {{ bind_ttl }}
+@   IN SOA {{ bind_ns_name }}.{{ bind_zone }}. hostmaster.{{ bind_zone }}. (
+        {{ ((bind_records | to_json) ~ bind_ns_address) | hash('md5') | truncate(8, True, '', 0) | int(base=16) }} ; serial
+        3600       ; refresh
+        600        ; retry
+        604800     ; expire
+        300 )      ; negative TTL
+    IN NS {{ bind_ns_name }}.{{ bind_zone }}.
+{{ bind_ns_name }} IN A {{ bind_ns_address }}
+{% for r in bind_records %}
+{{ r.name }} IN {{ r.type }} {{ r.value }}
+{% endfor %}

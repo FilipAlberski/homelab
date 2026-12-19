@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: bind
+  author: homelab
+  description: BIND9 with one primary zone for internal DNS
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: EL
+      versions: ["10"]
+dependencies: []
