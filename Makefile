@@ -29,7 +29,11 @@ help: ## Show this help
 # --- Checks that need no infrastructure access --------------------------------
 
 .PHONY: check
-check: fmt-check tf-validate ansible-syntax ## Validate Terraform and check Ansible syntax
+check: fmt-check ansible-syntax workflow-test tf-validate ## Check both environments without contacting Proxmox
+
+.PHONY: workflow-test
+workflow-test: ## Test plan guards and token handling with local stand-ins
+	bash tests/terraform-workflow.sh
 
 .PHONY: fmt
 fmt: ## Format Terraform files
@@ -62,6 +66,15 @@ ansible-syntax: ## Syntax-check every playbook against the example inventory
 
 # --- Terraform workflow (needs PROXMOX_VE_* in the environment) ----------------
 
+# Resolve 1Password references only for commands that contact Proxmox.
+define run_with_token
+	@set -- terraform -chdir=$(TF_DIR) $(1); \
+	if [[ "$${PROXMOX_VE_API_TOKEN:-}" == op://* ]]; then \
+	  exec op run -- "$$@"; \
+	fi; \
+	exec "$$@"
+endef
+
 .PHONY: init
 init: ## terraform init for ENV
 	terraform -chdir=$(TF_DIR) init
@@ -70,7 +83,7 @@ init: ## terraform init for ENV
 plan: ## Save a plan for ENV and record the checksum of its sources
 	@test -f $(TF_DIR)/terraform.tfvars || { echo "Missing $(TF_DIR)/terraform.tfvars"; exit 1; }
 	@rm -f $(TF_PLAN_SUM)
-	terraform -chdir=$(TF_DIR) plan -out=.tfplan
+	$(call run_with_token,plan -out=.tfplan)
 	@set -o pipefail; $(tf_sources_sum) > $(TF_PLAN_SUM)
 
 .PHONY: apply
@@ -79,7 +92,7 @@ apply: ## Apply the saved plan, only if no Terraform source changed since `make 
 	@set -eo pipefail; current="$$( $(tf_sources_sum) )"; \
 	test -s $(TF_PLAN_SUM) && test "$$current" = "$$(cat $(TF_PLAN_SUM))" \
 	  || { echo "Terraform sources changed after the plan was saved. Run make plan again."; exit 1; }
-	terraform -chdir=$(TF_DIR) apply .tfplan
+	$(call run_with_token,apply .tfplan)
 	@rm -f $(TF_PLAN) $(TF_PLAN_SUM)
 
 # --- Ansible workflow ----------------------------------------------------------

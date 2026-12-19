@@ -1,22 +1,35 @@
 # Provision a VM
 
-**When:** a new VM is needed in the lab environment.
-**Changes:** one new VM on Proxmox; nothing else.
-**Time:** about 5 minutes.
+Choose `lab` for experiments or `prod` for managed services. The examples below
+use lab. Keep existing services online until the replacement passes its tests.
 
-1. Add an entry to `vms` in `terraform/environments/lab/terraform.tfvars`
-   (unique `vm_id` and `host_number`, disks, tags).
-2. `make plan ENV=lab` and read the plan: exactly one `module.vm["<name>"]` to add,
-   nothing to change or destroy.
-3. `make apply ENV=lab`. It refuses to run if a Terraform file changed after step 2.
-4. Record the SSH host key out of band and compare it with the Proxmox console:
+1. Check the VMID across the cluster and the static IP against DHCP and existing
+   hosts. Use `lab-role-01` in lab and `role-01` in prod. Keep the same name
+   in Terraform and Ansible. Check for collisions with existing names first.
+2. In the chosen Terraform directory, copy `terraform.tfvars.example` to
+   `terraform.tfvars` only if missing. Replace all sample values. Set
+   `PROXMOX_VE_ENDPOINT` and `PROXMOX_VE_API_TOKEN` in your shell. For
+   1Password, store the complete API token in the password field of a Login
+   item and export only its reference. The Makefile runs Terraform through
+   `op run` for plan and apply when the value starts with `op://`.
+
    ```sh
-   ssh-keyscan -t ed25519 <ip> | tee -a ~/.ssh/known_hosts | ssh-keygen -lf -
+   export PROXMOX_VE_API_TOKEN=op://homelab/proxmox-terraform/password
    ```
-5. Add the host to `ansible/inventories/lab/hosts.yml`, then `make site`.
 
-**Verify:** `ssh ansible@<ip>` works with a key, password login is refused,
-`systemctl is-active chronyd firewalld qemu-guest-agent` reports three `active`.
+3. Run `make init ENV=lab`, then `make plan ENV=lab`. Expect one new VM and
+   no changes or deletions. Review the name, template, network and storage.
+   After approval, run `make apply ENV=lab`. A repeat plan should be empty.
+4. Verify the SSH host key fingerprint against the VM console before trusting it.
+   In `ansible/inventories/lab`, create `hosts.yml` from `hosts.example.yml`.
+   Use the addresses from `terraform -chdir=terraform/environments/lab output vms`.
+   For DNS, set the zone, allowed client networks and planned proxy address.
+5. Run `make deps`, then `make site ENV=lab`. The playbook checks the inventory
+   against Terraform state before connecting. Repeat for `changed=0`.
+   Query the new DNS server directly from a client and compare the answer with
+   the intended proxy address before switching any clients.
 
-**Roll back:** remove the entry from `vms`, `make plan` (exactly one destroy),
-`make apply`.
+To roll back a cutover, point clients back to the previous server. Keep both
+VMs until recovery is verified. For a separately approved removal, delete only
+the new VM entry, review a fresh plan for exactly one destroy, then apply it
+in the same environment and remove the retired inventory entry.
