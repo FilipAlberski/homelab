@@ -20,9 +20,13 @@ bind_extra_records: []
 bind_extra_zones: []
 
 # Public domains that get the same local names through a response policy zone.
-# Other names in these domains still resolve normally.
+# Other names in these domains still resolve normally. Add rpz: false to a
+# record that must stay local, e.g. a test name that also exists publicly.
+# Before writing the policy, every overridden name must be NXDOMAIN on the
+# public resolver, so a local record never hides a public one.
 bind_rpz_domains: []
 bind_rpz_zone: rpz.local
+bind_rpz_public_resolver: 1.1.1.1
 
 bind_clients: [localhost]
 bind_allow_query: "{{ bind_clients }}"

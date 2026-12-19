@@ -13,7 +13,10 @@ each run.
 Add hosts that are not managed here with `bind_extra_records`. To answer the
 same names inside a public domain, list it in `bind_rpz_domains`. A response
 policy zone overrides only those names, so the rest of the public zone (for
-example ACME TXT records) still resolves normally.
+example ACME TXT records) still resolves normally. Before writing it, the role
+checks that each overridden name is NXDOMAIN on a public resolver. Mark a
+record with `rpz: false` to keep it in the local zone only, as the `test`
+record is.
 
 The role validates the zone and configuration before reload. It records
 both checksums after a successful reload so an interrupted run can retry.

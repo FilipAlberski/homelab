@@ -29,7 +29,7 @@ help: ## Show this help
 # --- Checks that need no infrastructure access --------------------------------
 
 .PHONY: check
-check: fmt-check ansible-syntax workflow-test dns-compare-test tf-validate ## Check both environments without contacting Proxmox
+check: fmt-check ansible-syntax workflow-test dns-compare-test bind-rpz-test tf-validate ## Check both environments without contacting Proxmox
 
 .PHONY: workflow-test
 workflow-test: ## Test plan guards and token handling with local stand-ins
@@ -38,6 +38,10 @@ workflow-test: ## Test plan guards and token handling with local stand-ins
 .PHONY: dns-compare-test
 dns-compare-test: ## Test the resolver comparison script with a fake dig
 	bash tests/compare-dns-test.sh
+
+.PHONY: bind-rpz-test
+bind-rpz-test: ## Render the bind templates and check which names reach the policy zone
+	ansible-playbook tests/bind-rpz-test.yml
 
 .PHONY: fmt
 fmt: ## Format Terraform files

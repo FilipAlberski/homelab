@@ -20,6 +20,7 @@
       - item.name is match('^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$')
       - item.value is match('^[0-9]+([.][0-9]+){3}$')
       - item.value is not match('^(192[.]0[.]2|198[.]51[.]100|203[.]0[.]113)[.]')
+      - item.rpz | default(true) is boolean
     fail_msg: Set real IPv4 addresses in the private inventory before deployment.
   loop: "{{ bind_all_records }}"
 
@@ -30,7 +31,7 @@
       - bind_zones | map(attribute='name') | select('equalto', item.name) | list | length == 1
       - item.name not in bind_rpz_domains
       # A policy record with the same name would hide the zone apex.
-      - item.name not in (bind_all_records | map(attribute='name') | product(bind_rpz_domains) | map('join', '.') | list)
+      - item.name not in (bind_rpz_records | map(attribute='name') | product(bind_rpz_domains) | map('join', '.') | list)
       - item.records | selectattr('type', 'in', ['A', 'CNAME']) | map(attribute='name') | unique | list | length
         == item.records | selectattr('type', 'in', ['A', 'CNAME']) | list | length
       - item.records | selectattr('type', 'equalto', 'CNAME') | map(attribute='name') | list
@@ -75,6 +76,27 @@
   loop_control:
     loop_var: bind_z
     label: "{{ bind_z.name }}"
+
+# A policy record would replace every public answer for that name.
+- name: Require each overridden name to be absent from public DNS
+  ansible.builtin.command:
+    argv:
+      - dig
+      - "@{{ bind_rpz_public_resolver }}"
+      - +tries=2
+      - +time=3
+      - "{{ item.1.name }}.{{ item.0 }}."
+      - A
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: bind_rpz_public
+  changed_when: false
+  check_mode: false
+  failed_when: "bind_rpz_public.rc != 0 or 'status: NXDOMAIN' not in bind_rpz_public.stdout"
+  loop: "{{ bind_rpz_domains | product(bind_rpz_records) | list }}"
+  loop_control:
+    label: "{{ item.1.name }}.{{ item.0 }}"
 
 - name: Write the response policy zone
   ansible.builtin.template:
@@ -197,7 +219,27 @@
   register: bind_rpz_dig
   changed_when: false
   failed_when: bind_rpz_dig.rc != 0 or bind_rpz_dig.stdout_lines != [item.1.value]
-  loop: "{{ bind_rpz_domains | product(bind_all_records) | list }}"
+  loop: "{{ bind_rpz_domains | product(bind_rpz_records) | list }}"
+  loop_control:
+    label: "{{ item.1.name }}.{{ item.0 }}"
+
+- name: Verify that names kept local do not get local answers in the policy domains
+  ansible.builtin.command:
+    argv:
+      - dig
+      - "@{{ hostvars[inventory_hostname].ansible_host }}"
+      - +short
+      - +tries=1
+      - +time=5
+      - "{{ item.1.name }}.{{ item.0 }}."
+      - A
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: bind_rpz_kept
+  changed_when: false
+  failed_when: bind_rpz_kept.rc != 0 or item.1.value in bind_rpz_kept.stdout_lines
+  loop: "{{ bind_rpz_domains | product(bind_rpz_excluded) | list }}"
   loop_control:
     label: "{{ item.1.name }}.{{ item.0 }}"
 

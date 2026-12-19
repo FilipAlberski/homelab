@@ -5,4 +5,5 @@ bind_records:
   - { name: "{{ inventory_hostname }}", type: A, value: "{{ ansible_host }}" }
   - { name: "{{ bind_proxy_name | default('proxy-01') }}", type: A, value: "{{ bind_proxy_address }}" }
   - { name: proxy, type: A, value: "{{ bind_proxy_address }}" }
-  - { name: test, type: A, value: "{{ bind_proxy_address }}" }
+  # Local test name only; the same name in a public domain stays public.
+  - { name: test, type: A, value: "{{ bind_proxy_address }}", rpz: false }
