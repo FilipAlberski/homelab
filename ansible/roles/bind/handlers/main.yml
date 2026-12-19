@@ -7,7 +7,7 @@
 
 - name: Record loaded checksums
   ansible.builtin.copy:
-    content: "{{ bind_zone_file.checksum }} {{ bind_config_file.checksum }}\n"
+    content: "{{ bind_loaded_checksums }}\n"
     dest: /var/named/.ansible-loaded
     mode: "0600"
 

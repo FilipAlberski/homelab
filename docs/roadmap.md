@@ -7,8 +7,8 @@ locally. Client migration is still pending.
 |---|---|
 | Provision the production VM with Terraform and apply the Ansible baseline | Done |
 | Deploy BIND9 and test local records, negative answers and recursion | Done |
-| Add the DNS VM to scheduled backups and verify a recovery | Planned |
-| Compare both resolvers and move one test client before wider rollout | Planned |
+| Add the DNS VM to scheduled backups and verify a recovery | Backup done, restore test planned |
+| Compare both resolvers and move one test client before wider rollout | Answers match, clients not moved |
 | Route a sample service through NGINX and reject unknown hostnames | Planned |
 | Run Terraform and Ansible checks on merge requests | Planned |
 | Provision an isolated CI runner | Planned |
@@ -22,6 +22,11 @@ locally. Client migration is still pending.
 ## DNS cutover
 
 Check the existing resolver for local zones, aliases, split DNS and filtering
-rules. Compare answers for each required name from a client on each network.
+rules. Compare answers for each required name from a client on each network:
+
+```sh
+tests/compare-dns.sh OLD_IP NEW_IP < names.txt
+```
+
 Test the application by hostname, including HTTPS. Keep the existing resolver
 available and restore the previous client DNS settings if a check fails.

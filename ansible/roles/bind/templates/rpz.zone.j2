@@ -1,0 +1,12 @@
+; {{ ansible_managed }}
+; Local answers for names in public domains. Other names resolve normally.
+$TTL {{ bind_ttl }}
+@   IN SOA localhost. hostmaster.localhost. (
+        {{ ((bind_all_records | to_json) ~ (bind_rpz_domains | to_json)) | hash('md5') | truncate(8, True, '', 0) | int(base=16) }} ; serial
+        3600 600 604800 300 )
+    IN NS localhost.
+{% for domain in bind_rpz_domains %}
+{% for r in bind_all_records %}
+{{ r.name }}.{{ domain }} IN {{ r.type }} {{ r.value }}
+{% endfor %}
+{% endfor %}

@@ -13,6 +13,13 @@ all:
             bind_zone: prod.example
             bind_proxy_address: 192.0.2.211
             bind_clients: [localhost, 192.0.2.0/24]
+            bind_extra_records:
+              - { name: app, type: A, value: 192.0.2.143 }
+            bind_rpz_domains: [example.com]
+            bind_extra_zones:
+              - name: hosts.example
+                records:
+                  - { name: dns-01, type: A, value: 192.0.2.210 }
           hosts:
             dns-01:
               ansible_host: 192.0.2.210

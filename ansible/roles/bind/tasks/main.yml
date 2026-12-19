@@ -3,8 +3,15 @@
   ansible.builtin.assert:
     that:
       - bind_records | length > 0
-      - bind_records | map(attribute='name') | unique | length == bind_records | length
-      - bind_ns_name not in (bind_records | map(attribute='name') | list)
+      - bind_all_records | map(attribute='name') | unique | length == bind_all_records | length
+      - bind_ns_name not in (bind_all_records | map(attribute='name') | list)
+      - bind_zone not in bind_rpz_domains
+
+- name: Check the domains answered through the response policy zone
+  ansible.builtin.assert:
+    that:
+      - item is match('^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,}$')
+  loop: "{{ bind_rpz_domains }}"
 
 - name: Check record format before writing the zone
   ansible.builtin.assert:
@@ -14,24 +21,73 @@
       - item.value is match('^[0-9]+([.][0-9]+){3}$')
       - item.value is not match('^(192[.]0[.]2|198[.]51[.]100|203[.]0[.]113)[.]')
     fail_msg: Set real IPv4 addresses in the private inventory before deployment.
-  loop: "{{ bind_records }}"
+  loop: "{{ bind_all_records }}"
+
+- name: Check the extra zones
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,}$')
+      - bind_zones | map(attribute='name') | select('equalto', item.name) | list | length == 1
+      - item.name not in bind_rpz_domains
+      # A policy record with the same name would hide the zone apex.
+      - item.name not in (bind_all_records | map(attribute='name') | product(bind_rpz_domains) | map('join', '.') | list)
+      - item.records | selectattr('type', 'in', ['A', 'CNAME']) | map(attribute='name') | unique | list | length
+        == item.records | selectattr('type', 'in', ['A', 'CNAME']) | list | length
+      - item.records | selectattr('type', 'equalto', 'CNAME') | map(attribute='name') | list
+        | intersect(item.records | rejectattr('type', 'equalto', 'CNAME') | map(attribute='name') | list)
+        | length == 0
+    fail_msg: Use unique zone names and do not mix a CNAME with other records of the same name.
+  loop: "{{ bind_extra_zones }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Check the records of the extra zones
+  ansible.builtin.assert:
+    that:
+      - item.1.type in ['A', 'CNAME', 'SRV', 'TXT']
+      - item.1.name is match('^_?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.]_?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$')
+      - item.1.name != bind_ns_name
+      - item.1.type != 'A' or (item.1.value is match('^[0-9]+([.][0-9]+){3}$')
+        and item.1.value is not match('^(192[.]0[.]2|198[.]51[.]100|203[.]0[.]113)[.]'))
+      - item.1.type != 'CNAME' or item.1.value is match('^([a-z0-9-]+[.])+$')
+      - item.1.type != 'SRV' or item.1.value is match('^[0-9]+ [0-9]+ [0-9]+ ([a-z0-9-]+[.])+$')
+      - item.1.type != 'TXT' or (item.1.value | length in range(1, 256) and item.1.value is not search('["\\\\]'))
+    fail_msg: Check the record type, name and value. CNAME and SRV targets end with a dot.
+  loop: "{{ bind_extra_zones | subelements('records') }}"
+  loop_control:
+    label: "{{ item.1.name }}.{{ item.0.name }} {{ item.1.type }}"
 
 - name: Install BIND9
   ansible.builtin.dnf:
     name: [bind, bind-utils]
     state: present
 
-- name: Write the zone file
+- name: Write the zone files
   ansible.builtin.template:
     src: zone.j2
-    dest: "/var/named/{{ bind_zone }}.zone"
+    dest: "/var/named/{{ bind_z.name }}.zone"
     owner: root
     group: named
     mode: "0640"
-    validate: "/usr/bin/named-checkzone {{ bind_zone }} %s"
-  register: bind_zone_file
+    validate: "/usr/bin/named-checkzone {{ bind_z.name }} %s"
+  register: bind_zone_files
+  loop: "{{ bind_zones }}"
+  loop_control:
+    loop_var: bind_z
+    label: "{{ bind_z.name }}"
 
-- name: Check named.conf with the installed zone before replacing it
+- name: Write the response policy zone
+  ansible.builtin.template:
+    src: rpz.zone.j2
+    dest: "/var/named/{{ bind_rpz_zone }}.zone"
+    owner: root
+    group: named
+    mode: "0640"
+    validate: "/usr/bin/named-checkzone {{ bind_rpz_zone }} %s"
+  register: bind_rpz_file
+  when: bind_rpz_domains | length > 0
+
+- name: Check named.conf with the installed zones before replacing it
   ansible.builtin.template:
     src: named.conf.j2
     dest: /etc/named.conf
@@ -61,7 +117,7 @@
 # A previous run may have stopped after writing the files but before reload.
 - name: Compare both files with the last successful reload
   ansible.builtin.copy:
-    content: "{{ bind_zone_file.checksum }} {{ bind_config_file.checksum }}\n"
+    content: "{{ bind_loaded_checksums }}\n"
     dest: /var/named/.ansible-loaded
     mode: "0600"
   check_mode: true
@@ -78,7 +134,7 @@
     immediate: true
     state: enabled
 
-- name: Query each A record from the controller over the network
+- name: Query each record from the controller over the network
   ansible.builtin.command:
     argv:
       - dig
@@ -87,20 +143,26 @@
       - +short
       - +tries=1
       - +time=3
-      - "{{ item.name }}.{{ bind_zone }}."
-      - A
+      - "{{ item.1.name }}.{{ item.0.name }}."
+      - "{{ item.1.type }}"
   delegate_to: localhost
   vars:
     # Task vars beat ansible_become from the inventory; the controller needs no sudo.
     ansible_become: false
+    # dig prints every value of the same name and type; TXT values in quotes.
+    bind_values: >-
+      {{ item.0.records | selectattr('name', 'equalto', item.1.name)
+         | selectattr('type', 'equalto', item.1.type) | map(attribute='value') | list }}
+    bind_expected: >-
+      {{ (bind_values | map('regex_replace', '^|$', '"') | list) if item.1.type == 'TXT' else bind_values }}
   register: bind_dig
   changed_when: false
-  failed_when: bind_dig.rc != 0 or bind_dig.stdout_lines != [item.value]
-  loop: "{{ bind_records }}"
+  failed_when: bind_dig.rc != 0 or (bind_dig.stdout_lines | sort) != (bind_expected | sort)
+  loop: "{{ bind_zones | subelements('records') }}"
   loop_control:
-    label: "{{ item.name }}"
+    label: "{{ item.1.name }}.{{ item.0.name }} {{ item.1.type }}"
 
-- name: Verify that an unknown name returns NXDOMAIN
+- name: Verify that an unknown name returns NXDOMAIN in each zone
   ansible.builtin.command:
     argv:
       - dig
@@ -108,7 +170,7 @@
       - +norecurse
       - +tries=1
       - +time=3
-      - "_missing.{{ bind_zone }}."
+      - "_missing.{{ item }}."
       - A
   delegate_to: localhost
   vars:
@@ -117,3 +179,44 @@
   register: bind_missing
   changed_when: false
   failed_when: "bind_missing.rc != 0 or 'status: NXDOMAIN' not in bind_missing.stdout"
+  loop: "{{ bind_zones | map(attribute='name') | list }}"
+
+- name: Query each local name in the policy domains with recursion
+  ansible.builtin.command:
+    argv:
+      - dig
+      - "@{{ hostvars[inventory_hostname].ansible_host }}"
+      - +short
+      - +tries=1
+      - +time=3
+      - "{{ item.1.name }}.{{ item.0 }}."
+      - A
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: bind_rpz_dig
+  changed_when: false
+  failed_when: bind_rpz_dig.rc != 0 or bind_rpz_dig.stdout_lines != [item.1.value]
+  loop: "{{ bind_rpz_domains | product(bind_all_records) | list }}"
+  loop_control:
+    label: "{{ item.1.name }}.{{ item.0 }}"
+
+# The policy zone must not hide the public zone, e.g. ACME TXT records.
+- name: Verify that each policy domain still resolves publicly
+  ansible.builtin.command:
+    argv:
+      - dig
+      - "@{{ hostvars[inventory_hostname].ansible_host }}"
+      - +tries=1
+      - +time=5
+      - "{{ item }}."
+      - SOA
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: bind_rpz_soa
+  changed_when: false
+  failed_when: >-
+    bind_rpz_soa.rc != 0 or 'status: NOERROR' not in bind_rpz_soa.stdout
+    or 'ANSWER: 0,' in bind_rpz_soa.stdout
+  loop: "{{ bind_rpz_domains }}"
