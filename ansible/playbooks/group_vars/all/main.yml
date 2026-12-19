@@ -1,0 +1,7 @@
+---
+# Non-secret defaults for every managed host.
+timezone: Europe/Warsaw
+
+# Cloud-init installs the keys. This list controls sshd AllowUsers.
+admin_users:
+  - name: ansible

@@ -12,7 +12,7 @@ TF_DIR := terraform/environments/$(ENV)
 TF_PLAN := $(TF_DIR)/.tfplan
 TF_PLAN_SUM := $(TF_DIR)/.tfplan.sources.sha256
 ANSIBLE_DIR := ansible
-EXAMPLE_INVENTORY := inventories/$(ENV)/hosts.example.yml
+INVENTORY := inventories/$(ENV)/hosts.yml
 
 # Checksum of everything that shapes a plan. apply refuses a plan whose sources changed.
 tf_sources_sum = find terraform/modules $(TF_DIR) -type f \( -name '*.tf' -o -name '*.tfvars' -o -name '.terraform.lock.hcl' \) -not -path '*/.terraform/*' -print0 \
@@ -50,8 +50,10 @@ tf-validate: ## Validate every Terraform environment in an isolated copy (no bac
 
 .PHONY: ansible-syntax
 ansible-syntax: ## Syntax-check every playbook against the example inventory
-	@cd $(ANSIBLE_DIR) && for pb in playbooks/*.yml; do \
-	  ansible-playbook -i $(EXAMPLE_INVENTORY) "$$pb" --syntax-check; \
+	@set -e; cd $(ANSIBLE_DIR); for inventory in inventories/*/hosts.example.yml; do \
+	  for pb in playbooks/*.yml; do \
+	    ansible-playbook -i "$$inventory" "$$pb" --syntax-check; \
+	  done; \
 	done
 
 # --- Terraform workflow (needs PROXMOX_VE_* in the environment) ----------------
@@ -83,5 +85,7 @@ deps: ## Install pinned Ansible collections
 	cd $(ANSIBLE_DIR) && ansible-galaxy collection install -r requirements.yml
 
 .PHONY: site
-site: ## Apply the baseline to every host in the real (git-ignored) inventory
-	cd $(ANSIBLE_DIR) && ansible-playbook playbooks/site.yml
+site: ## Configure managed hosts in ENV using its private inventory
+	@test -f $(ANSIBLE_DIR)/$(INVENTORY) || { echo "Missing $(INVENTORY)"; exit 1; }
+	@set -e; vms="$$(terraform -chdir=$(TF_DIR) output -json vms)"; \
+	cd $(ANSIBLE_DIR) && TF_MANAGED_VMS="$$vms" ansible-playbook -i $(INVENTORY) playbooks/site.yml

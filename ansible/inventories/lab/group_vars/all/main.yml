@@ -1,9 +1,0 @@
----
-# Non-secret defaults for every lab host. Secrets go to vault.yml next to this
-# file (encrypted with ansible-vault, git-ignored until a key policy exists).
-timezone: Europe/Warsaw
-
-# Accounts that may log in over SSH, with their public keys.
-admin_users:
-  - name: ansible
-    ssh_public_keys: []   # set in the operator's inventory
