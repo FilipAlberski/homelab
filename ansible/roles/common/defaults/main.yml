@@ -12,3 +12,7 @@ common_packages:
 # Security updates are installed automatically; other updates stay manual.
 common_dnf_automatic_upgrade_type: security
 common_ssh_port: 22
+
+# kdump needs memory reserved for a crash kernel, which small VMs do not have.
+# null leaves kdump as the image ships it; set true or false per host or group.
+common_kdump_enabled: null

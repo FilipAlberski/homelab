@@ -1,4 +1,6 @@
 ---
+# rc 2 means "done with recoverable errors" (shown as degraded), e.g. deprecated keys
+# in the user-data Proxmox generates. Only a critical error (rc 1) stops the run.
 - name: Wait for cloud-init to finish first-boot setup
   ansible.builtin.command: cloud-init status --wait
   register: common_cloud_init
@@ -50,12 +52,40 @@
     state: started
     enabled: true
 
+- name: Keep the current automation account in AllowUsers
+  ansible.builtin.assert:
+    that: ansible_user in (admin_users | map(attribute='name') | list)
+    fail_msg: The inventory user must remain in the SSH allowlist.
+
+# sshd keeps the first value it reads and loads drop-ins in name order. Rocky
+# images ship 01-permitrootlogin.conf, so the hardening file must sort first.
 - name: Harden the SSH daemon
   ansible.builtin.template:
     src: sshd-hardening.conf.j2
-    dest: /etc/ssh/sshd_config.d/10-hardening.conf
+    dest: /etc/ssh/sshd_config.d/00-hardening.conf
     owner: root
     group: root
     mode: "0600"
     validate: /usr/sbin/sshd -t -f %s
   notify: Reload sshd
+
+- name: Read service facts for optional services
+  ansible.builtin.service_facts:
+  when: common_kdump_enabled is not none
+
+- name: Set the kdump service state
+  ansible.builtin.systemd_service:
+    name: kdump
+    enabled: "{{ common_kdump_enabled }}"
+    state: "{{ 'started' if common_kdump_enabled else 'stopped' }}"
+  when:
+    - common_kdump_enabled is not none
+    - "'kdump.service' in ansible_facts.services"
+
+- name: Clear the failed state left by an earlier kdump start
+  ansible.builtin.command: systemctl reset-failed kdump.service
+  when:
+    - common_kdump_enabled is false
+    # service_facts reports a failed unit as status 'failed' (state is 'stopped').
+    - ansible_facts.services['kdump.service'].status | default('') == 'failed'
+  changed_when: true
