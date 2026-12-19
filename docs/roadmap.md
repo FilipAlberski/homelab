@@ -1,25 +1,27 @@
 # Roadmap
 
-Status values: **planned**, **in progress**, **done** (verified on real
-infrastructure), **code only** (written and checked offline, not applied).
+The production DNS VM is running. The lab environment has been checked
+locally. Client migration is still pending.
 
-| # | Step | Status |
-|---|---|---|
-| 0 | Clean repository: Terraform module and lab environment, Ansible baseline, offline checks | code only |
-| 1 | CI for this repository (fmt, validate, syntax, lint) on every merge request | planned |
-| 2 | CI runner VM, isolated from home devices, registered to GitLab.com | planned |
-| 3 | Delivery pipeline for one application: tests, image, scan, SBOM, release by digest | planned |
-| 4 | Kubernetes cluster (kubeadm) on NVMe-backed VMs, rebuilt from this repository | planned |
-| 5 | GitOps with Argo CD: DEV and STAGING, promotion by digest, rollback | planned |
-| 6 | Monitoring: Prometheus, Grafana, Alertmanager, rules tested with promtool | planned |
-| 7 | Backups: etcd and database exports off the host, restore drills | planned |
-| 8 | Security: SOPS, image signing, admission policy in audit mode | planned |
+| Step | Status |
+|---|---|
+| Provision the production VM with Terraform and apply the Ansible baseline | Done |
+| Deploy BIND9 and test local records, negative answers and recursion | Done |
+| Add the DNS VM to scheduled backups and verify a recovery | Planned |
+| Compare both resolvers and move one test client before wider rollout | Planned |
+| Route a sample service through NGINX and reject unknown hostnames | Planned |
+| Run Terraform and Ansible checks on merge requests | Planned |
+| Provision an isolated CI runner | Planned |
+| Build, scan and release one application by image digest | Planned |
+| Add metrics, alerts and a recovery drill | Planned |
+| Deploy staging with Kubernetes and Argo CD | Planned |
+| Restore database and etcd backups from off-host storage | Planned |
+| Test SOPS, image signing and admission policies in audit mode | Planned |
+| Test a scoped AWS integration | Planned |
 
-## Log
+## DNS cutover
 
-### 2026-12-19 — step 0
-
-Repository created. `make check` passes: `terraform fmt`, `terraform validate` in an
-isolated copy without a backend, `ansible-playbook --syntax-check` against the
-example inventory. `make apply` refusing a stale or missing plan was tested. No
-infrastructure was changed from this repository.
+Check the existing resolver for local zones, aliases, split DNS and filtering
+rules. Compare answers for each required name from a client on each network.
+Test the application by hostname, including HTTPS. Keep the existing resolver
+available and restore the previous client DNS settings if a check fails.

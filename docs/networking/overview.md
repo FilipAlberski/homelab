@@ -1,8 +1,7 @@
 # Network
 
-- One flat home LAN (`/24`) behind the ISP router. The router cannot hand out a
-  custom DNS server, so local names are served by a dedicated DNS VM and reached by
-  clients that are configured for it, or through the VPN's split DNS.
+- Clients on the LAN and VPN still use the existing resolver for local names.
+  Ansible queries the new BIND9 server directly during the migration.
 - VMs get **static addresses from cloud-init**, never DHCP. In Terraform the last
   octet equals the VM's `host_number`, so an address can be read from the VM map.
 - The Proxmox bridge `vmbr0` is untagged today; the VM module already accepts a

@@ -1,43 +1,33 @@
 # homelab
 
-Infrastructure as code for a single-node Proxmox homelab, built as a small but
-production-minded platform: VMs from Terraform, configuration from Ansible, and
-(next) Kubernetes with GitOps, CI/CD and monitoring for one real application.
+Terraform provisions Rocky Linux VMs on a single Proxmox node. Ansible
+configures the guests and runs DNS checks from the control machine.
 
-> **Status: foundation.** This repository was started from scratch on 2026-12-19.
-> It does not manage any running VM yet. A few existing services still run on
-> hand-maintained VMs outside this repository; they are out of scope until they
-> are migrated. See [the roadmap](docs/roadmap.md).
+**One production VM** serves an internal zone with BIND9.
+The existing resolver still handles client traffic while I test the new
+server directly. NGINX follows the DNS migration on the [roadmap](docs/roadmap.md).
 
-## Goals
+## What I verified
 
-- **Reproducible:** every managed VM and its configuration can be rebuilt from this
-  repository plus a documented set of secrets.
-- **Safe changes:** offline checks on every change, saved Terraform plans that are
-  refused once their sources change, SSH host keys verified, no secrets in Git.
-- **Honest documentation:** what is running, what is only code, and what failed are
-  stated separately.
+- A second Terraform plan showed no changes after the VM was created.
+- Two consecutive Ansible runs reported `changed=0`.
+- BIND9 returned the expected local A records and NXDOMAIN for a missing
+  name. External lookups also worked after a cache flush.
+- SSH accepted the automation key and rejected direct root login.
 
 ## Architecture
 
 ```mermaid
-flowchart TB
-  subgraph Operator workstation
-    TF[Terraform<br/>environments/lab]
-    AN[Ansible<br/>inventories/lab]
-  end
-  subgraph Proxmox VE node
-    TPL[(Cloud-init template)]
-    VM1[VM]:::planned
-    VM2[VM]:::planned
-  end
-  TF -- Proxmox API, least-privilege token --> TPL
-  TPL -- full clone --> VM1 & VM2
-  AN -- SSH, verified host keys --> VM1 & VM2
-  classDef planned stroke-dasharray: 4 4
+flowchart LR
+  TF[Terraform] -->|API| PVE[Proxmox]
+  PVE -->|Clone cloud-init template| VM[Rocky Linux VM]
+  AN[Ansible] -->|SSH| VM
+  VM --> DNS[BIND9]
+  TEST[Controller] -->|Direct DNS queries| DNS
+  CLIENT[Network clients] --> OLD[Existing resolver]
 ```
 
-Details: [architecture overview](docs/architecture/overview.md) and
+See the [host layout](docs/architecture/overview.md) and
 [network](docs/networking/overview.md).
 
 ## Repository layout
@@ -45,41 +35,30 @@ Details: [architecture overview](docs/architecture/overview.md) and
 ```
 terraform/
   modules/proxmox-vm/      one VM cloned from a cloud-init template
-  environments/lab/        the lab environment (VM map, network, template)
+  environments/{lab,prod}/ separate state, VM maps and plans
 ansible/
-  inventories/lab/         example inventory and non-secret group variables
-  playbooks/site.yml       baseline for every host
+  inventories/{lab,prod}/  separate example inventories
+  playbooks/site.yml       baseline for every host, then BIND9 on the dns group
   roles/common/            timezone, chrony, firewalld, security updates, SSH hardening
+  roles/bind/              BIND9 with one internal zone, checked before every reload
 docs/
   architecture/  networking/  runbooks/  roadmap.md
 ```
 
-More top-level directories (`kubernetes/`, `monitoring/`, CI) are added when they get
-their first real content, not before.
-
 ## Getting started
 
-Requirements: Terraform >= 1.9, Ansible core >= 2.18, GNU Make.
+Use Terraform >= 1.9, Ansible core >= 2.18, GNU Make and `dig`.
+Run `make deps` and `make check` to validate both environments without
+access to Proxmox. Provider and collection downloads may need Internet access.
 
-```sh
-make help     # list targets
-make check    # offline: terraform fmt + validate, ansible syntax check
-```
+`ENV=lab` is the default. Use `ENV=prod` explicitly for production.
+Each has its own local state, saved plan, variables and Ansible inventory.
+Keep VMIDs and IPs unique across environments. Existing hand-managed VMs
+stay outside both inventories.
 
-Working against a real Proxmox node:
-
-```sh
-export PROXMOX_VE_ENDPOINT=https://<proxmox>:8006/
-export PROXMOX_VE_API_TOKEN='<user>@<realm>!<token>=<secret>'
-cp terraform/environments/lab/terraform.tfvars.example terraform/environments/lab/terraform.tfvars
-make init plan     # review the plan
-make apply         # refuses the plan if any Terraform file changed since `make plan`
-
-cp ansible/inventories/lab/hosts.example.yml ansible/inventories/lab/hosts.yml
-make deps site
-```
-
-Real values (`terraform.tfvars`, `hosts.yml`, state, vault files) are git-ignored.
+See [Provision a VM](docs/runbooks/provision-vm.md) for the deployment steps
+and [console access](ansible/roles/common/README.md#console-passwords) for
+optional password management with 1Password.
 
 ## License
 
