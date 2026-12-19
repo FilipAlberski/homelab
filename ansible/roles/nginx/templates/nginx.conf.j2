@@ -16,6 +16,12 @@ http {
     sendfile on;
     keepalive_timeout 65;
 
+    # WebSocket: pass Upgrade on, keep other requests as plain HTTP/1.1.
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      close;
+    }
+
     # Names without a site below end here.
     server {
         listen 80 default_server;
@@ -45,10 +51,26 @@ http {
     server {
         listen 127.0.0.1:{{ nginx_test_backend_port }};
         default_type text/plain;
-        return 200 "{{ nginx_test_backend_text }}\n";
+
+        location = /headers {
+            return 200 "xff=$http_x_forwarded_for real=$http_x_real_ip host=$http_x_forwarded_host proto=$http_x_forwarded_proto port=$http_x_forwarded_port\n";
+        }
+
+        location / {
+            return 200 "{{ nginx_test_backend_text }}\n";
+        }
     }
 {% endif %}
-{% for site in nginx_sites %}
+{% for site in nginx_redirect_sites %}
+
+    # Old name: send clients to the new one, path and query kept.
+    server {
+        listen 80;
+        server_name {{ site.name }};
+        return 301 {{ site.redirect }}$request_uri;
+    }
+{% endfor %}
+{% for site in nginx_proxy_sites %}
 {% if site.tls | default(false) %}
 
     server {
@@ -60,22 +82,30 @@ http {
     server {
         listen 443 ssl;
         http2 on;
-        server_name {{ site.name }};
-
-        location / {
 {% else %}
 
     server {
         listen 80;
+{% endif %}
         server_name {{ site.name }};
+        client_max_body_size {{ site.max_body | default(nginx_default_max_body) }};
 
         location / {
-{% endif %}
             proxy_pass {{ site.upstream }};
+            proxy_http_version 1.1;
             proxy_set_header Host $host;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            # NGINX is the only proxy: replace what the client sent.
             proxy_set_header X-Real-IP $remote_addr;
-            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Host $host;
             proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Port $server_port;
+            proxy_read_timeout {{ site.read_timeout | default(nginx_default_read_timeout) }};
+            proxy_send_timeout {{ site.read_timeout | default(nginx_default_read_timeout) }};
+            proxy_buffering {{ 'on' if site.buffering | default(true) else 'off' }};
+            proxy_request_buffering {{ 'on' if site.request_buffering | default(true) else 'off' }};
         }
     }
 {% endfor %}

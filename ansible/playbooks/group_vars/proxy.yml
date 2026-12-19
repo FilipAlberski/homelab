@@ -1,11 +1,13 @@
 ---
 # The test sites send their names to the local test backend. The names come
 # from the inventory and match records in DNS. nginx_tls_test_name is a name
-# inside the certificate; it is optional.
+# inside the certificate; it is optional. Real services go to
+# nginx_extra_sites in the private inventory.
 nginx_sites: >-
   {{ [{'name': nginx_test_name, 'upstream': nginx_test_upstream}]
      + ([{'name': nginx_tls_test_name, 'upstream': nginx_test_upstream, 'tls': true}]
-        if nginx_tls_test_name is defined else []) }}
+        if nginx_tls_test_name is defined else [])
+     + nginx_extra_sites | default([]) }}
 nginx_test_upstream: "http://127.0.0.1:{{ nginx_test_backend_port }}"
 
 # The proxy serves the certificate that Certbot keeps under this name.

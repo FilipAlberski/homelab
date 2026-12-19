@@ -1,8 +1,18 @@
 ---
 # Sites routed by host name. Requests for any other name get 404 from the
-# default server. Example: { name: app.example, upstream: http://192.0.2.20:3000 }
-# Add tls: true to serve a site over HTTPS and redirect HTTP to it.
+# default server. Each site either proxies or redirects:
+#   { name: app.example, upstream: http://192.0.2.20:3000 }
+#   { name: old.lab.example, redirect: https://app.example }
+# Optional keys for proxied sites:
+#   tls: true              serve over HTTPS, HTTP answers with 301
+#   max_body: 10m          largest request body (client_max_body_size)
+#   read_timeout: 180s     longest pause while the upstream answers
+#   buffering: false       pass the response on as it arrives
+#   request_buffering: false  stream uploads to the upstream
+#   check_path: /healthz   path requested by the checks after each run
 nginx_sites: []
+nginx_default_max_body: 1m
+nginx_default_read_timeout: 60s
 
 # Certificate for TLS sites: a Certbot lineage in /etc/letsencrypt/live.
 nginx_tls_cert_name: ""
@@ -12,7 +22,8 @@ nginx_tls_ciphers: >-
   ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305
 
 # A local backend that answers on 127.0.0.1 with a fixed text, used to check
-# routing before real services move behind the proxy.
+# routing before real services move behind the proxy. /headers shows the
+# forwarded headers it received.
 nginx_test_backend: true
 nginx_test_backend_port: 8008
 nginx_test_backend_text: homelab test backend

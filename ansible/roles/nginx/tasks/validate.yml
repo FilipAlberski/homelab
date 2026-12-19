@@ -1,0 +1,24 @@
+---
+- name: Check the sites before writing the configuration
+  ansible.builtin.assert:
+    that:
+      - item.keys() | difference(nginx_site_keys) | length == 0
+      - item.name is match('^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z0-9-]+$')
+      - nginx_sites | map(attribute='name') | select('equalto', item.name) | list | length == 1
+      - (item.upstream is defined) != (item.redirect is defined)
+      - item.upstream is not defined or item.upstream is match('^https?://[a-z0-9.-]+(:[0-9]{1,5})?(/.*)?$')
+      - item.upstream is not defined or item.upstream is not search('//(192[.]0[.]2|198[.]51[.]100|203[.]0[.]113)[.]')
+      - item.redirect is not defined or item.redirect is match('^https?://[a-z0-9.-]+(:[0-9]{1,5})?$')
+      - item.redirect is not defined or (item.keys() | difference(['name', 'redirect']) | length == 0)
+      - item.tls | default(false) is boolean
+      - item.buffering | default(true) is boolean
+      - item.request_buffering | default(true) is boolean
+      - (item.max_body | default(nginx_default_max_body) | string) is match('^[0-9]+[km]?$')
+      - (item.read_timeout | default(nginx_default_read_timeout) | string) is match('^[0-9]+(ms|s|m|h)?$')
+      - item.check_path | default('/') is match('^/[^ ]*$')
+    fail_msg: >-
+      Site {{ item.name | default('?') }}: use a unique name and either an upstream or a
+      redirect (scheme and host only). Known keys: {{ nginx_site_keys | join(', ') }}.
+  loop: "{{ nginx_sites }}"
+  loop_control:
+    label: "{{ item.name | default('?') }}"
