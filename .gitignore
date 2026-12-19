@@ -34,5 +34,5 @@ reports/
 # Real inventories stay local; only *.example files are committed.
 ansible/inventories/*/hosts.yml
 ansible/collections/
-**/.tfplan.sources.sha256
+**/*.tfplan.sources.sha256
 **/.tfplan

@@ -10,14 +10,14 @@ network = {
 
 ssh_public_keys = ["ssh-ed25519 AAAA... operator@workstation"]
 
-# Empty on purpose: no VM is managed yet. Example entry:
+# Pick a VMID and host_number that are free on your node and network.
 vms = {
-  # ci-runner-01 = {
-  #   vm_id       = 201
-  #   host_number = 201
-  #   cpu_cores   = 4
-  #   memory_mb   = 6144
-  #   disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 80 }]
-  #   tags        = ["ci"]
-  # }
+  lab-dns-01 = {
+    vm_id       = 250
+    host_number = 250
+    cpu_cores   = 1
+    memory_mb   = 1024
+    disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 20 }]
+    tags        = ["dns"]
+  }
 }

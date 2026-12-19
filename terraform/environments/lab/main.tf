@@ -17,5 +17,5 @@ module "vm" {
   dns_servers        = var.network.dns_servers
   search_domain      = var.network.domain
   ssh_public_keys    = var.ssh_public_keys
-  tags               = each.value.tags
+  tags               = concat(["lab"], each.value.tags)
 }

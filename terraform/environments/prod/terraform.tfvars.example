@@ -1,0 +1,23 @@
+# Copy to terraform.tfvars (git-ignored) and fill in real values.
+template_id = 9000
+
+network = {
+  cidr        = "192.0.2.0/24"
+  gateway     = "192.0.2.1"
+  dns_servers = ["192.0.2.1"]
+  domain      = "prod.example"
+}
+
+ssh_public_keys = ["ssh-ed25519 AAAA... operator@workstation"]
+
+# Pick a VMID and host_number that are free on your node and network.
+vms = {
+  dns-01 = {
+    vm_id       = 210
+    host_number = 210
+    cpu_cores   = 1
+    memory_mb   = 1024
+    disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 20 }]
+    tags        = ["dns"]
+  }
+}
