@@ -1,0 +1,9 @@
+---
+bind_all_records: "{{ bind_records + bind_extra_records }}"
+# The first zone keeps the original A-only records; extra zones follow.
+bind_zones: "{{ [{'name': bind_zone, 'records': bind_all_records}] + bind_extra_zones }}"
+# Check mode returns no checksum for a changed template.
+bind_loaded_checksums: >-
+  {{ ((bind_zone_files.results | map(attribute='checksum', default='') | list)
+      + [bind_config_file.checksum | default(''), bind_rpz_file.checksum | default('')])
+     | select | join(' ') }}

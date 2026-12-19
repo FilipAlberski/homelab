@@ -10,6 +10,9 @@ options {
     forwarders { {% for f in bind_forwarders %}{{ f }}; {% endfor %}};
 {% endif %}
     dnssec-validation auto;
+{% if bind_rpz_domains %}
+    response-policy { zone "{{ bind_rpz_zone }}"; } qname-wait-recurse no;
+{% endif %}
     pid-file "/run/named/named.pid";
 };
 
@@ -21,9 +24,21 @@ logging {
     category default { default_log; };
 };
 
-zone "{{ bind_zone }}" IN {
+{% for z in bind_zones %}
+zone "{{ z.name }}" IN {
     type primary;
-    file "{{ bind_zone }}.zone";
+    file "{{ z.name }}.zone";
     allow-transfer { none; };
     allow-update { none; };
 };
+{% endfor %}
+{% if bind_rpz_domains %}
+
+zone "{{ bind_rpz_zone }}" IN {
+    type primary;
+    file "{{ bind_rpz_zone }}.zone";
+    allow-query { localhost; };
+    allow-transfer { none; };
+    allow-update { none; };
+};
+{% endif %}

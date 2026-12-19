@@ -7,6 +7,23 @@ bind_ns_address: "{{ ansible_facts['default_ipv4']['address'] }}"
 # Records in bind_zone, e.g. { name: app, type: A, value: 192.0.2.211 }
 bind_records: []
 
+# More A records from the private inventory, e.g. hosts managed by hand.
+bind_extra_records: []
+
+# More primary zones, e.g. a domain for host names. Records can be A, CNAME,
+# SRV or TXT, which covers the records a directory server such as FreeIPA asks
+# for with external DNS. CNAME and SRV targets end with a dot.
+# - name: hosts.example
+#   records:
+#     - { name: dns-01, type: A, value: 192.0.2.10 }
+#     - { name: _ldap._tcp, type: SRV, value: "0 100 389 ipa-01.hosts.example." }
+bind_extra_zones: []
+
+# Public domains that get the same local names through a response policy zone.
+# Other names in these domains still resolve normally.
+bind_rpz_domains: []
+bind_rpz_zone: rpz.local
+
 bind_clients: [localhost]
 bind_allow_query: "{{ bind_clients }}"
 bind_allow_recursion: "{{ bind_clients }}"
