@@ -27,41 +27,41 @@
     old_name: "{{ servers | select('search', 'server_name app.lab.example;') | list }}"
     ansible_managed: test
     nginx_cases:
-    - why: valid sites
-      want: true
-      sites: "{{ nginx_sites }}"
-    - why: typo in an option name
-      want: false
-      sites: [{ name: a.example.com, upstream: "http://10.20.0.2", max_body_size: 10m }]
-    - why: upstream and redirect together
-      want: false
-      sites: [{ name: a.example.com, upstream: "http://10.20.0.2", redirect: "https://b.example.com" }]
-    - why: neither upstream nor redirect
-      want: false
-      sites: [{ name: a.example.com }]
-    - why: redirect with a path
-      want: false
-      sites: [{ name: a.example.com, redirect: "https://b.example.com/x" }]
-    - why: redirect with tls
-      want: false
-      sites: [{ name: a.example.com, redirect: "https://b.example.com", tls: true }]
-    - why: body size with a space
-      want: false
-      sites: [{ name: a.example.com, upstream: "http://10.20.0.2", max_body: "10 m" }]
-    - why: timeout with an unknown unit
-      want: false
-      sites: [{ name: a.example.com, upstream: "http://10.20.0.2", read_timeout: 3min }]
-    - why: buffering as a string
-      want: false
-      sites: [{ name: a.example.com, upstream: "http://10.20.0.2", buffering: "off" }]
-    - why: documentation address as upstream
-      want: false
-      sites: [{ name: a.example.com, upstream: "http://192.0.2.10:3000" }]
-    - why: duplicate names
-      want: false
-      sites:
-        - { name: a.example.com, upstream: "http://10.20.0.2" }
-        - { name: a.example.com, redirect: "https://b.example.com" }
+      - why: valid sites
+        want: true
+        sites: "{{ nginx_sites }}"
+      - why: typo in an option name
+        want: false
+        sites: [{ name: a.example.com, upstream: "http://10.20.0.2", max_body_size: 10m }]
+      - why: upstream and redirect together
+        want: false
+        sites: [{ name: a.example.com, upstream: "http://10.20.0.2", redirect: "https://b.example.com" }]
+      - why: neither upstream nor redirect
+        want: false
+        sites: [{ name: a.example.com }]
+      - why: redirect with a path
+        want: false
+        sites: [{ name: a.example.com, redirect: "https://b.example.com/x" }]
+      - why: redirect with tls
+        want: false
+        sites: [{ name: a.example.com, redirect: "https://b.example.com", tls: true }]
+      - why: body size with a space
+        want: false
+        sites: [{ name: a.example.com, upstream: "http://10.20.0.2", max_body: "10 m" }]
+      - why: timeout with an unknown unit
+        want: false
+        sites: [{ name: a.example.com, upstream: "http://10.20.0.2", read_timeout: 3min }]
+      - why: buffering as a string
+        want: false
+        sites: [{ name: a.example.com, upstream: "http://10.20.0.2", buffering: "off" }]
+      - why: documentation address as upstream
+        want: false
+        sites: [{ name: a.example.com, upstream: "http://192.0.2.10:3000" }]
+      - why: duplicate names
+        want: false
+        sites:
+          - { name: a.example.com, upstream: "http://10.20.0.2" }
+          - { name: a.example.com, redirect: "https://b.example.com" }
   tasks:
     - name: Use the sample sites
       ansible.builtin.set_fact:
