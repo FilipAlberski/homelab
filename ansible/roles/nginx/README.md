@@ -22,6 +22,23 @@ nginx_sites:
   - { name: app.lab.example, redirect: "https://app.example.com" }
 ```
 
+In this repo a service is one entry in `web_services`, set for the whole
+environment in the private inventory, next to `bind_zone` and
+`bind_proxy_address`:
+
+```yaml
+web_services_domain: example.com   # default: bind_zone
+web_services:
+  - name: app
+    upstream: http://192.0.2.20:3000
+    tls: true
+```
+
+This creates the `app` DNS record pointing to the proxy, the site
+`app.example.com` and a redirect from `app.<bind_zone>`. The site options above
+work here too. Run `make site` without `--limit` so that both DNS and the proxy
+change. A bad site entry stops the run before either of them does.
+
 NGINX is the only proxy in front of the backends, so it replaces
 `X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Host`, `X-Forwarded-Proto` and
 `X-Forwarded-Port` instead of trusting what the client sent. WebSocket

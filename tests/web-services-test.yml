@@ -1,0 +1,76 @@
+---
+# One entry in web_services must create the DNS record and the NGINX site.
+# Runs offline with the real group_vars: make web-services-test
+- name: Check records and sites generated from web_services
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../ansible/roles/nginx/defaults/main.yml
+    - ../ansible/roles/nginx/vars/main.yml
+    - ../ansible/playbooks/group_vars/dns.yml
+    - ../ansible/playbooks/group_vars/proxy.yml
+  vars:
+    ansible_host: 10.20.0.10
+    bind_zone: lab.example
+    bind_proxy_address: 10.20.0.11
+    nginx_test_name: test.lab.example
+    web_services_domain: example.com
+    app_host: 10.20.0.20
+    web_services:
+      - { name: app, upstream: "http://{{ app_host }}:3100", tls: true, max_body: 10m }
+      - { name: wiki, upstream: "http://10.20.0.21" }
+    bad_services:
+      - why: no upstream
+        services: [{ name: app }]
+      - why: no name
+        services: [{ upstream: "http://10.20.0.20" }]
+      - why: redirect in a service
+        services: [{ name: app, upstream: "http://10.20.0.20", redirect: "https://b.example.com" }]
+      - why: duplicate names
+        services:
+          - { name: app, upstream: "http://10.20.0.20" }
+          - { name: app, upstream: "http://10.20.0.21" }
+  tasks:
+    - name: Point both names to the proxy
+      ansible.builtin.assert:
+        that:
+          - bind_records[:-2] == bind_base_records
+          - >-
+            bind_records[-2:] == [
+              {'name': 'app', 'type': 'A', 'value': '10.20.0.11'},
+              {'name': 'wiki', 'type': 'A', 'value': '10.20.0.11'}]
+
+    - name: Create a site and a redirect of the local name for each service
+      ansible.builtin.assert:
+        that:
+          - nginx_sites[0].name == 'test.lab.example'
+          - >-
+            nginx_sites[1:] == [
+              {'name': 'app.example.com', 'upstream': 'http://10.20.0.20:3100', 'tls': true, 'max_body': '10m'},
+              {'name': 'app.lab.example', 'redirect': 'https://app.example.com'},
+              {'name': 'wiki.example.com', 'upstream': 'http://10.20.0.21'},
+              {'name': 'wiki.lab.example', 'redirect': 'http://wiki.example.com'}]
+
+    - name: Accept the generated sites in the nginx role
+      ansible.builtin.include_tasks: ../ansible/roles/nginx/tasks/validate.yml
+
+    - name: Skip the redirect when services live in the local zone
+      ansible.builtin.assert:
+        that: >-
+          web_services | web_service_sites('lab.example', 'lab.example')
+          | map(attribute='name') | list == ['app.lab.example', 'wiki.lab.example']
+
+    - name: Try the incomplete entries
+      ansible.builtin.set_fact:
+        ignored: "{{ item.services | web_service_sites('example.com', 'lab.example') }}"
+      loop: "{{ bad_services }}"
+      loop_control:
+        label: "{{ item.why }}"
+      register: rejected
+      ignore_errors: true
+
+    - name: Require an error for each of them
+      ansible.builtin.assert:
+        that:
+          - rejected.results | length == bad_services | length
+          - rejected.results | rejectattr('failed') | length == 0

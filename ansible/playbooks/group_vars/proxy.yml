@@ -1,12 +1,15 @@
 ---
 # The test sites send their names to the local test backend. The names come
 # from the inventory and match records in DNS. nginx_tls_test_name is a name
-# inside the certificate; it is optional. Real services go to
-# nginx_extra_sites in the private inventory.
+# inside the certificate; it is optional. Real services come from web_services
+# in the private inventory. nginx_extra_sites is for sites without a DNS record
+# managed here.
 nginx_sites: >-
   {{ [{'name': nginx_test_name, 'upstream': nginx_test_upstream}]
      + ([{'name': nginx_tls_test_name, 'upstream': nginx_test_upstream, 'tls': true}]
         if nginx_tls_test_name is defined else [])
+     + (web_services | web_service_sites(web_services_domain | default(bind_zone), bind_zone)
+        if web_services is defined else [])
      + nginx_extra_sites | default([]) }}
 nginx_test_upstream: "http://127.0.0.1:{{ nginx_test_backend_port }}"
 

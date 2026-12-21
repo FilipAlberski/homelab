@@ -29,7 +29,7 @@ help: ## Show this help
 # --- Checks that need no infrastructure access --------------------------------
 
 .PHONY: check
-check: fmt-check ansible-syntax workflow-test dns-compare-test bind-rpz-test nginx-test acme-secret-test tf-validate ## Check both environments without contacting Proxmox
+check: fmt-check ansible-syntax workflow-test dns-compare-test bind-rpz-test nginx-test web-services-test acme-secret-test tf-validate ## Check both environments without contacting Proxmox
 
 .PHONY: workflow-test
 workflow-test: ## Test plan guards and token handling with local stand-ins
@@ -46,6 +46,10 @@ bind-rpz-test: ## Render the bind templates and check which names reach the poli
 .PHONY: nginx-test
 nginx-test: ## Render nginx.conf with sample sites and check headers, limits and site validation
 	ansible-playbook tests/nginx-template-test.yml
+
+.PHONY: web-services-test
+web-services-test: ## Check that one service entry creates its DNS record and NGINX site
+	ANSIBLE_FILTER_PLUGINS=ansible/playbooks/filter_plugins ansible-playbook tests/web-services-test.yml
 
 .PHONY: acme-secret-test
 acme-secret-test: ## Check that make acme-secret only copies the token

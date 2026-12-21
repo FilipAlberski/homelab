@@ -1,7 +1,7 @@
 # Roadmap
 
 The production DNS and proxy VMs are running. VPN clients use the new DNS
-server. Existing services have not moved behind NGINX yet.
+server. The first existing service now runs behind NGINX.
 
 | Step | Status |
 |---|---|
@@ -12,6 +12,7 @@ server. Existing services have not moved behind NGINX yet.
 | Route a sample service through NGINX and reject unknown hostnames | Done |
 | Serve a test name over HTTPS with automatic renewal | Done |
 | Move existing services behind NGINX | In progress |
+| Create the DNS record and the proxy site from one service entry | Code only |
 | Run Terraform and Ansible checks on merge requests | Planned |
 | Provision an isolated CI runner | Planned |
 | Build, scan and release one application by image digest | Planned |

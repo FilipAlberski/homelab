@@ -7,12 +7,13 @@ all:
     ansible_become: true
   children:
     lab:
+      vars:
+        bind_zone: lab.example
+        bind_proxy_address: 192.0.2.251
       children:
         dns:
           vars:
-            bind_zone: lab.example
             bind_proxy_name: lab-proxy-01
-            bind_proxy_address: 192.0.2.251
             bind_clients: [localhost, 192.0.2.0/24]
           hosts:
             lab-dns-01:
