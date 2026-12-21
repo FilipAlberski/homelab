@@ -29,7 +29,12 @@ help: ## Show this help
 # --- Checks that need no infrastructure access --------------------------------
 
 .PHONY: check
-check: fmt-check ansible-syntax workflow-test dns-compare-test bind-rpz-test nginx-test web-services-test acme-secret-test tf-validate ## Check both environments without contacting Proxmox
+check: fmt-check lint ansible-syntax workflow-test dns-compare-test bind-rpz-test nginx-test web-services-test acme-secret-test tf-validate ## Check both environments without contacting Proxmox
+
+.PHONY: lint
+lint: ## Lint YAML files, the playbook, roles and Ansible tests
+	yamllint --strict .
+	cd $(ANSIBLE_DIR) && ansible-lint playbooks/site.yml roles ../tests/*-test.yml
 
 .PHONY: workflow-test
 workflow-test: ## Test plan guards and token handling with local stand-ins
@@ -118,8 +123,8 @@ apply: ## Apply the saved plan, only if no Terraform source changed since `make 
 # --- Ansible workflow ----------------------------------------------------------
 
 .PHONY: deps
-deps: ## Install pinned Ansible collections
-	cd $(ANSIBLE_DIR) && ansible-galaxy collection install -r requirements.yml
+deps: ## Install pinned Ansible collections in the repo, where ansible-lint can find them
+	cd $(ANSIBLE_DIR) && ansible-galaxy collection install --force -r requirements.yml
 
 .PHONY: site
 site: ## Configure managed hosts in ENV using its private inventory

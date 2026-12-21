@@ -1,0 +1,16 @@
+---
+extends: default
+
+ignore-from-file: .gitignore
+
+# line-length is off for long Jinja2 expressions. The other changes match ansible-lint.
+rules:
+  line-length: disable
+  braces:
+    max-spaces-inside: 1
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true
