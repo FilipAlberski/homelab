@@ -7,14 +7,19 @@ all:
     ansible_become: true
   children:
     prod:
+      vars:
+        bind_zone: prod.example
+        bind_proxy_address: 192.0.2.211
+        # Each entry creates the DNS record and the NGINX site, see roles/nginx/README.md
+        web_services_domain: example.com
+        web_services:
+          - { name: app, upstream: "http://192.0.2.143:3000" }
       children:
         dns:
           vars:
-            bind_zone: prod.example
-            bind_proxy_address: 192.0.2.211
             bind_clients: [localhost, 192.0.2.0/24]
             bind_extra_records:
-              - { name: app, type: A, value: 192.0.2.143 }
+              - { name: app-01, type: A, value: 192.0.2.143 }
             bind_rpz_domains: [example.com]
             bind_extra_zones:
               - name: hosts.example
@@ -28,8 +33,6 @@ all:
             nginx_test_name: test.prod.example
             # HTTPS with Certbot and Cloudflare DNS-01, see roles/certbot/README.md
             certbot_enabled: false
-            # Real services, see roles/nginx/README.md
-            nginx_extra_sites: []
           hosts:
             proxy-01:
               ansible_host: 192.0.2.211

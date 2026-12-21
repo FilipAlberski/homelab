@@ -1,7 +1,10 @@
 ---
 # Addresses come from the inventory: ansible_host of the DNS server and
-# bind_proxy_address for the proxy.
-bind_records:
+# bind_proxy_address for the proxy. Names from web_services point to the proxy.
+bind_records: >-
+  {{ bind_base_records
+     + web_services | default([]) | web_service_records(bind_proxy_address) }}
+bind_base_records:
   - { name: "{{ inventory_hostname }}", type: A, value: "{{ ansible_host }}" }
   - { name: "{{ bind_proxy_name | default('proxy-01') }}", type: A, value: "{{ bind_proxy_address }}" }
   - { name: proxy, type: A, value: "{{ bind_proxy_address }}" }

@@ -14,6 +14,26 @@
       vars:
         managed_vms: "{{ lookup('ansible.builtin.env', 'TF_MANAGED_VMS', default='{}') | from_json }}"
 
+# DNS is configured before the proxy, so a bad site has to stop the run here.
+- name: Check the web services before changing any host
+  hosts: dns:proxy
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require DNS to answer names in the service domain
+      ansible.builtin.assert:
+        that: web_services_domain in [bind_zone] + bind_rpz_domains | default([])
+        fail_msg: Add web_services_domain to bind_rpz_domains.
+      when:
+        - "'dns' in group_names"
+        - web_services_domain is defined
+
+    - name: Check the sites generated for the proxy
+      ansible.builtin.include_role:
+        name: nginx
+        tasks_from: validate
+      when: "'proxy' in group_names"
+
 - name: Apply the baseline to every managed host
   hosts: all
   roles:

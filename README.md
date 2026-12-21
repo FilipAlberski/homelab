@@ -4,8 +4,8 @@ Terraform provisions Rocky Linux VMs on a single Proxmox node. Ansible
 configures the guests and runs DNS checks from the control machine.
 
 **Two production VMs** run BIND9 and NGINX. VPN clients use the BIND9
-server for local names. NGINX routes a test name to a local backend; existing
-services still run on hand-managed VMs. Next steps are on the
+server for local names. NGINX routes a test name to a local backend and one
+real service to a hand-managed VM. Next steps are on the
 [roadmap](docs/roadmap.md).
 
 ## What I verified
