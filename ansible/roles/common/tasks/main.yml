@@ -13,6 +13,10 @@
   community.general.timezone:
     name: "{{ timezone }}"
 
+- name: Grow the root filesystem to fill the disk
+  ansible.builtin.include_tasks: grow_root.yml
+  when: common_root_partition | length > 0
+
 - name: Install baseline packages
   ansible.builtin.dnf:
     name: "{{ common_packages }}"

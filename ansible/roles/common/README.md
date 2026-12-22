@@ -13,6 +13,7 @@ Keep an existing session open until a new SSH login succeeds.
 | `common_packages` | see defaults | Baseline packages |
 | `common_dnf_automatic_upgrade_type` | `security` | `security` or `default` |
 | `common_kdump_enabled` | `null` | `true` or `false` manages kdump; `null` leaves it alone |
+| `common_root_partition` | empty | LVM partition to grow with the root filesystem, e.g. `/dev/sda3`; empty leaves the disk alone |
 
 ## Console passwords
 

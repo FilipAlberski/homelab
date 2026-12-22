@@ -36,3 +36,8 @@ all:
           hosts:
             proxy-01:
               ansible_host: 192.0.2.211
+        monitoring:
+          hosts:
+            monitoring-01:
+              ansible_host: 192.0.2.220
+              common_root_partition: /dev/sda3   # disk larger than the template
