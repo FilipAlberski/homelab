@@ -50,3 +50,27 @@
     - role: certbot
       when: certbot_enabled | default(false)
     - nginx
+
+# Environments without a monitoring group skip the three plays below.
+- name: Export host metrics
+  hosts: all
+  tasks:
+    - name: Install node_exporter
+      ansible.builtin.include_role:
+        name: node_exporter
+      when: groups['monitoring'] | default([]) | length > 0
+
+- name: Configure the monitoring server
+  hosts: monitoring
+  roles:
+    - prometheus
+
+- name: Check that Prometheus sees every host
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Check the state of this host in Prometheus
+      ansible.builtin.include_role:
+        name: prometheus
+        tasks_from: verify
+      when: groups['monitoring'] | default([]) | length > 0

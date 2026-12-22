@@ -1,0 +1,8 @@
+---
+# Every managed host in the environment is monitored.
+prometheus_node_targets: >-
+  {%- set targets = [] -%}
+  {%- for host in groups['all'] | sort -%}
+  {%- set _ = targets.append({'name': host, 'address': hostvars[host].ansible_host}) -%}
+  {%- endfor -%}
+  {{ targets }}

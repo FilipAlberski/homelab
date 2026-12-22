@@ -1,0 +1,13 @@
+---
+# Runs for every monitored host, so it also works with --limit.
+- name: Ask Prometheus whether it can scrape this host
+  ansible.builtin.uri:
+    url: "http://{{ prometheus_listen_address }}/api/v1/query?query={{ prometheus_up_query | urlencode }}"
+  vars:
+    prometheus_up_query: 'up{job="node",instance="{{ inventory_hostname }}"}'
+  delegate_to: "{{ groups['monitoring'][0] }}"
+  register: prometheus_up
+  until: prometheus_up.json.data.result | default([]) | map(attribute='value') | map('last') | list == ['1']
+  retries: 12
+  delay: 5
+  when: not ansible_check_mode

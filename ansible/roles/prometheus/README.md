@@ -1,0 +1,15 @@
+# prometheus
+
+Installs Prometheus from EPEL and scrapes `node_exporter` on every host in the
+inventory. The configuration is checked with `promtool` before it replaces the
+old file. Data is kept for 30 days or up to 20 GB.
+
+Prometheus has no login here, so it listens only on `127.0.0.1`. Open it
+through an SSH tunnel and go to <http://localhost:9090/targets>:
+
+```sh
+ssh -N -L 9090:127.0.0.1:9090 ansible@<monitoring-ip>
+```
+
+A new host appears after `make site` runs for that host and for the monitoring
+server.
