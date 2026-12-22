@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: postgresql
+  author: homelab
+  description: PostgreSQL server with one database and user per application
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: EL
+      versions: ["10"]
+dependencies: []

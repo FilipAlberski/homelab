@@ -145,6 +145,12 @@ grafana-secret: ## Copy only the Grafana admin password from 1Password to HOST
 	@command -v op >/dev/null || { echo "Install the 1Password CLI (op) first."; exit 1; }
 	@$(MAKE) site SITE_OPTIONS="--tags grafana_secret --limit $$HOST"
 
+.PHONY: db-secret
+db-secret: ## Set the application passwords from 1Password in PostgreSQL on HOST
+	@[[ "$$HOST" =~ ^[a-z][a-z0-9-]*-[0-9]{2}$$ ]] || { echo "Specify HOST=role-01"; exit 1; }
+	@command -v op >/dev/null || { echo "Install the 1Password CLI (op) first."; exit 1; }
+	@$(MAKE) site SITE_OPTIONS="--tags db_secret --limit $$HOST"
+
 .PHONY: console
 console: ## Sync console passwords from 1Password for HOST (ROOT=1 includes root)
 	@[[ "$$HOST" =~ ^[a-z][a-z0-9-]*-[0-9]{2}$$ && "$$ROOT" =~ ^[01]$$ && "$$CHECK" =~ ^[01]$$ ]] || \

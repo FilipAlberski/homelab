@@ -36,4 +36,15 @@ vms = {
     disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 40 }]
     tags        = ["monitoring"]
   }
+  db-01 = {
+    vm_id       = 232
+    host_number = 232
+    cpu_cores   = 2
+    memory_mb   = 4096
+    disks = [
+      { datastore_id = "local-lvm", interface = "scsi0", size_gb = 20 },
+      { datastore_id = "local-lvm", interface = "scsi1", size_gb = 40 }, # PostgreSQL data
+    ]
+    tags = ["database"]
+  }
 }
