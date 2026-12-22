@@ -14,7 +14,8 @@ A host outage affects every VM.
 | Reverse proxy | NGINX | Routing by host name, 404 for unknown names, TLS |
 | Certificates | Certbot | Let's Encrypt via Cloudflare DNS-01, renewal timer |
 | Applications (planned) | Kubernetes + GitOps | Workloads, rolled out from Git |
-| Observability (planned) | Prometheus, Grafana, Alertmanager | Metrics, dashboards, alerts |
+| Metrics | Prometheus, node_exporter | CPU, memory, disk and network of each managed VM |
+| Dashboards and alerts (planned) | Grafana, Alertmanager | Views of the metrics, notifications |
 
 Each resource has exactly one owner. Terraform ignores cloud-init and power state
 after creation so that it never fights Ansible or an operator's intentional stop.
@@ -22,6 +23,6 @@ after creation so that it never fights Ansible or an operator's intentional stop
 ## Backups
 
 The host backup job uses an explicit list of VMIDs, so every new VM has to
-be added to it. The DNS and proxy VMs are on the list; a restore in isolation
-is still planned. Terraform
+be added to it. The DNS and proxy VMs are on the list, the monitoring
+VM is not yet. A restore in isolation is still planned. Terraform
 state is local to each environment and needs a separate backup.

@@ -1,6 +1,6 @@
 # Roadmap
 
-The production DNS and proxy VMs are running. VPN clients use the new DNS
+The production DNS, proxy and monitoring VMs are running. VPN clients use the new DNS
 server. The first existing service now runs behind NGINX.
 
 | Step | Status |
@@ -16,7 +16,8 @@ server. The first existing service now runs behind NGINX.
 | Run Terraform and Ansible checks on pull requests | Done |
 | Provision an isolated CI runner | Planned |
 | Build, scan and release one application by image digest | Planned |
-| Add metrics, alerts and a recovery drill | Planned |
+| Collect host metrics with Prometheus | Done |
+| Add dashboards, alerts and a recovery drill | Planned |
 | Deploy staging with Kubernetes and Argo CD | Planned |
 | Restore database and etcd backups from off-host storage | Planned |
 | Test SOPS, image signing and admission policies in audit mode | Planned |
