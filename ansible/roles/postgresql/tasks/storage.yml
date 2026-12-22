@@ -31,3 +31,17 @@
     owner: root
     group: root
     mode: "0644"
+
+- name: Install the SELinux module dependency
+  ansible.builtin.dnf:
+    name: python3-libsemanage
+    state: present
+
+# Proxmox freezes the filesystems during a backup. Without this SELinux keeps the
+# guest agent away from the database disk and the freeze fails.
+- name: Let the guest agent freeze the data disk
+  ansible.posix.seboolean:
+    name: virt_qemu_ga_read_nonsecurity_files
+    state: true
+    persistent: true
+  when: ansible_facts.selinux.status | default('disabled') == 'enabled'

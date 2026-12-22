@@ -1,0 +1,26 @@
+---
+- name: Install the dump script
+  ansible.builtin.template:
+    src: postgresql-dump.sh.j2
+    dest: /usr/local/sbin/postgresql-dump
+    owner: root
+    group: root
+    mode: "0755"
+    validate: bash -n %s
+
+- name: Install the dump service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [postgresql-dump.service, postgresql-dump.timer]
+  notify: Restart the dump timer
+
+- name: Dump the databases every day
+  ansible.builtin.systemd_service:
+    name: postgresql-dump.timer
+    state: started
+    enabled: true
+    daemon_reload: true

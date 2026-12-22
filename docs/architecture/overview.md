@@ -25,6 +25,6 @@ after creation so that it never fights Ansible or an operator's intentional stop
 ## Backups
 
 The host backup job uses an explicit list of VMIDs, so every new VM has to
-be added to it. The DNS, proxy and monitoring VMs are on the list,
-the database VM is not yet. A restore in isolation is still planned. Terraform
+be added to it. All VMs managed here are on the list. The database VM
+also dumps its databases every day. A restore of a whole VM is still planned. Terraform
 state is local to each environment and needs a separate backup.

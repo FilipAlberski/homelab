@@ -8,3 +8,9 @@
   ansible.builtin.systemd_service:
     name: postgresql
     state: reloaded
+
+- name: Restart the dump timer
+  ansible.builtin.systemd_service:
+    name: postgresql-dump.timer
+    state: restarted
+    daemon_reload: true

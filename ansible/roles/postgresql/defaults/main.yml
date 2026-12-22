@@ -18,3 +18,7 @@ postgresql_effective_cache_size: 2500MB
 
 # Names and addresses in the self-signed server certificate.
 postgresql_tls_san: "DNS:{{ inventory_hostname }},IP:{{ ansible_host }}"
+
+# Daily dumps in /var/lib/pgsql/backups. Run them before the backup of the whole VM.
+postgresql_dump_schedule: "*-*-* 06:30"
+postgresql_dump_keep_days: 14
