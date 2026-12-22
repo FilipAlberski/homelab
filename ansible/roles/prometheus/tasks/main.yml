@@ -1,0 +1,47 @@
+---
+- name: Enable EPEL
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+
+- name: Install Prometheus
+  ansible.builtin.dnf:
+    name: prometheus
+    state: present
+
+- name: Set the Prometheus options
+  ansible.builtin.template:
+    src: prometheus.default.j2
+    dest: /etc/default/prometheus
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Prometheus
+
+- name: Write prometheus.yml after promtool accepts it
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/bin/promtool check config %s
+  notify: Reload Prometheus
+
+- name: Start Prometheus
+  ansible.builtin.systemd_service:
+    name: prometheus
+    state: started
+    enabled: true
+
+- name: Apply the configuration before the checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until Prometheus is ready
+  ansible.builtin.uri:
+    url: "http://{{ prometheus_listen_address }}/-/ready"
+  register: prometheus_ready
+  until: prometheus_ready.status == 200
+  retries: 15
+  delay: 2
+  when: not ansible_check_mode

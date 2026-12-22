@@ -5,3 +5,6 @@ timezone: Europe/Warsaw
 # Cloud-init installs the keys. This list controls sshd AllowUsers.
 admin_users:
   - name: ansible
+
+# Only the monitoring server may read host metrics.
+node_exporter_clients: "{{ groups['monitoring'] | default([]) | map('extract', hostvars, 'ansible_host') | list }}"

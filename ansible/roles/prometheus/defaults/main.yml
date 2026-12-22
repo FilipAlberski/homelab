@@ -1,0 +1,12 @@
+---
+# Hosts to scrape: { name: app-01, address: 192.0.2.10 }
+prometheus_node_targets: []
+prometheus_node_port: 9100
+
+# No login yet, so Prometheus answers only on the host itself.
+prometheus_listen_address: 127.0.0.1:9090
+
+prometheus_scrape_interval: 15s
+# Old data is removed when either limit is reached.
+prometheus_retention_time: 30d
+prometheus_retention_size: 20GB

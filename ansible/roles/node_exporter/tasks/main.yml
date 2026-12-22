@@ -1,0 +1,61 @@
+---
+- name: Enable EPEL
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+
+- name: Install node_exporter
+  ansible.builtin.dnf:
+    name: node-exporter
+    state: present
+
+- name: Set the node_exporter options
+  ansible.builtin.template:
+    src: node-exporter.j2
+    dest: /etc/default/prometheus-node-exporter
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart node_exporter
+
+- name: Start node_exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true
+
+- name: Apply new options before the checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Allow only the monitoring server to read the metrics
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family="ipv4" source address="{{ item }}"
+      port port="{{ node_exporter_port }}" protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ node_exporter_clients }}"
+
+- name: Read the metrics on the host
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ node_exporter_port }}/metrics"
+    return_content: true
+  register: node_exporter_metrics
+  until: node_exporter_metrics.status == 200
+  retries: 5
+  delay: 2
+  failed_when: "'node_memory_MemAvailable_bytes' not in node_exporter_metrics.content | default('')"
+  when: not ansible_check_mode
+
+- name: Verify that the port is closed for the controller
+  ansible.builtin.wait_for:
+    host: "{{ hostvars[inventory_hostname].ansible_host }}"
+    port: "{{ node_exporter_port }}"
+    timeout: 3
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: node_exporter_closed
+  failed_when: node_exporter_closed is not search('Timeout')
+  when: not ansible_check_mode

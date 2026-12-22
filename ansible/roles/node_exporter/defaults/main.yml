@@ -1,0 +1,4 @@
+---
+node_exporter_port: 9100
+# IPv4 addresses allowed to read the metrics. Everyone else is blocked by firewalld.
+node_exporter_clients: []
