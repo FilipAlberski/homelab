@@ -3,7 +3,8 @@
 Terraform provisions Rocky Linux VMs on a single Proxmox node. Ansible
 configures the guests and runs DNS checks from the control machine.
 
-**Three production VMs** run BIND9, NGINX, and Prometheus with Grafana. VPN
+**Four production VMs** run BIND9, NGINX, Prometheus with Grafana, and
+PostgreSQL, which has no clients yet. VPN
 clients use the BIND9 server for local names. NGINX serves Grafana and one
 service on a hand-managed VM over HTTPS. Next steps are on the
 [roadmap](docs/roadmap.md).
@@ -31,6 +32,7 @@ flowchart LR
   VM --> DNS[BIND9]
   VM --> PROXY[NGINX]
   VM --> MON[Prometheus and Grafana]
+  VM --> DB[PostgreSQL]
   CLIENT[VPN clients] -->|Split DNS| DNS
   CLIENT -->|HTTP by host name| PROXY
 ```
@@ -53,6 +55,7 @@ ansible/
   roles/node_exporter/     host metrics, readable only by the monitoring server
   roles/prometheus/        Prometheus for every managed host, reached over an SSH tunnel
   roles/grafana/           Grafana with a host dashboard, behind NGINX
+  roles/postgresql/        PostgreSQL with one database and user per application
   roles/certbot/           Let's Encrypt with Cloudflare DNS-01 and automatic renewal
 docs/
   architecture/  networking/  runbooks/  roadmap.md
