@@ -56,8 +56,8 @@ docs/
 
 ## Getting started
 
-Use Terraform >= 1.9, Ansible core >= 2.18, ansible-lint, yamllint, GNU Make
-and `dig`.
+Use Terraform >= 1.9, Ansible core >= 2.18, ansible-lint, yamllint, TFLint,
+GNU Make and `dig`.
 Run `make deps` and `make check` to validate both environments without
 access to Proxmox. Provider and collection downloads may need Internet access.
 

@@ -32,9 +32,10 @@ help: ## Show this help
 check: fmt-check lint ansible-syntax workflow-test dns-compare-test bind-rpz-test nginx-test web-services-test acme-secret-test tf-validate ## Check both environments without contacting Proxmox
 
 .PHONY: lint
-lint: ## Lint YAML files, the playbook, roles and Ansible tests
+lint: ## Lint YAML, Ansible and Terraform files
 	yamllint --strict .
 	cd $(ANSIBLE_DIR) && ansible-lint playbooks/site.yml roles ../tests/*-test.yml
+	tflint --chdir=terraform --recursive --config=$(CURDIR)/.tflint.hcl
 
 .PHONY: workflow-test
 workflow-test: ## Test plan guards and token handling with local stand-ins
