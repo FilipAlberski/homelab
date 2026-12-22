@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Dump the PostgreSQL databases every day
+
+[Timer]
+OnCalendar={{ postgresql_dump_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

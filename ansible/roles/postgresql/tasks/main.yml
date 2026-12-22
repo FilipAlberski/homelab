@@ -168,6 +168,9 @@
   ansible.builtin.import_tasks: secret.yml
   tags: [never, db_secret]
 
+- name: Set up the daily dumps
+  ansible.builtin.import_tasks: dump.yml
+
 - name: Allow only the listed clients through the firewall
   ansible.posix.firewalld:
     rich_rule: >-

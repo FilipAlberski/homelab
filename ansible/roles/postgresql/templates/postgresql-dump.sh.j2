@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Dump every application database and the roles. Runs as postgres.
+set -euo pipefail
+umask 077
+
+dir=/var/lib/pgsql/backups
+stamp=$(date +%F-%H%M%S)
+trap 'rm -f "$dir"/*.partial' EXIT
+
+databases=$(psql -XAt -c "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY 1")
+for db in $databases; do
+  pg_dump --format=custom --file="$dir/$db-$stamp.partial" "$db"
+  pg_restore --list "$dir/$db-$stamp.partial" >/dev/null
+  mv "$dir/$db-$stamp.partial" "$dir/$db-$stamp.dump"
+  echo "Dumped $db"
+done
+
+pg_dumpall --globals-only --file="$dir/roles-$stamp.partial"
+mv "$dir/roles-$stamp.partial" "$dir/roles-$stamp.sql"
+
+# Reached only when every dump worked, so a failure never removes old copies.
+find "$dir" -maxdepth 1 -type f \( -name '*.dump' -o -name 'roles-*.sql' \) \
+  -mtime +{{ postgresql_dump_keep_days - 1 }} -print -delete

@@ -26,7 +26,22 @@ the client and connect with `sslmode=verify-full` and `sslrootcert`.
 
 Removing an entry does not delete the database, its user or the firewall rule.
 
-Administration happens on the host:
+## Dumps
+
+A timer dumps every database and the roles at 06:30 to `/var/lib/pgsql/backups`
+and keeps 14 days. Copies on the same VM do not replace the backup of the whole
+VM. Run a dump now, then restore it into a new database to test it:
+
+```sh
+sudo systemctl start postgresql-dump
+sudo -iu postgres
+createdb restore_test
+pg_restore --exit-on-error --no-owner --dbname=restore_test backups/<file>.dump
+dropdb restore_test
+```
+
+## Administration
+
 
 ```sh
 sudo -u postgres psql

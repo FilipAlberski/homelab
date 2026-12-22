@@ -20,7 +20,8 @@ server. The first existing service now runs behind NGINX.
 | Show host metrics in Grafana behind NGINX | Done |
 | Add alerts and a recovery drill | Planned |
 | Deploy a PostgreSQL server with per-application access | Done |
-| Add database dumps and move the first application to it | Planned |
+| Dump the databases every day and test a restore | Done |
+| Move the first application to the PostgreSQL server | Planned |
 | Deploy staging with Kubernetes and Argo CD | Planned |
 | Restore database and etcd backups from off-host storage | Planned |
 | Test SOPS, image signing and admission policies in audit mode | Planned |
