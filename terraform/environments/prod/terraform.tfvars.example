@@ -28,4 +28,12 @@ vms = {
     disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 20 }]
     tags        = ["proxy"]
   }
+  monitoring-01 = {
+    vm_id       = 220
+    host_number = 220
+    cpu_cores   = 2
+    memory_mb   = 2048
+    disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 40 }]
+    tags        = ["monitoring"]
+  }
 }

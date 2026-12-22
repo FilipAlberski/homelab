@@ -1,0 +1,38 @@
+---
+# The template disk is smaller than the disk Terraform creates. Grow each layer
+# in order: partition, physical volume, logical volume with its filesystem.
+- name: Install growpart
+  ansible.builtin.dnf:
+    name: cloud-utils-growpart
+    state: present
+
+- name: Require the partition to belong to a volume group
+  ansible.builtin.assert:
+    that: common_root_partition in ansible_facts.lvm.pvs
+    fail_msg: "{{ common_root_partition }} is not an LVM physical volume, check lsblk."
+
+- name: Grow the partition to the end of the disk
+  ansible.builtin.command:
+    argv:
+      - growpart
+      - "{{ common_root_partition | regex_replace('[0-9]+$', '') }}"
+      - "{{ common_root_partition | regex_search('[0-9]+$') }}"
+  register: common_growpart
+  changed_when: "'CHANGED:' in common_growpart.stdout"
+  # rc 1 with NOCHANGE means the partition already fills the disk.
+  failed_when: >-
+    common_growpart.rc not in [0, 1]
+    or (common_growpart.rc == 1 and 'NOCHANGE:' not in common_growpart.stdout)
+
+- name: Resize the physical volume
+  community.general.lvg:
+    vg: "{{ ansible_facts.lvm.pvs[common_root_partition].vg }}"
+    pvs: "{{ common_root_partition }}"
+    pvresize: true
+
+- name: Extend the root volume and its filesystem
+  community.general.lvol:
+    vg: "{{ ansible_facts.lvm.pvs[common_root_partition].vg }}"
+    lv: root
+    size: +100%FREE
+    resizefs: true
