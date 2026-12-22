@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+# Other settings keep the defaults from /usr/share/grafana/conf/defaults.ini.
+[server]
+http_port = {{ grafana_port }}
+root_url = {{ grafana_root_url }}
+
+[security]
+admin_user = admin
+# Used only when Grafana creates its database.
+admin_password = $__file{{ '{' }}{{ grafana_admin_password_file }}{{ '}' }}
+cookie_secure = true
+disable_gravatar = true
+
+[users]
+allow_sign_up = false
+
+[analytics]
+reporting_enabled = false
+check_for_updates = false
+check_for_plugin_updates = false
+
+[plugins]
+preinstall_disabled = true

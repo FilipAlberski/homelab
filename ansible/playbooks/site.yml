@@ -39,6 +39,13 @@
   roles:
     - common
 
+# Runs before the proxy, which checks every site after a change.
+- name: Configure the monitoring server
+  hosts: monitoring
+  roles:
+    - prometheus
+    - grafana
+
 - name: Configure the DNS server
   hosts: dns
   roles:
@@ -51,7 +58,7 @@
       when: certbot_enabled | default(false)
     - nginx
 
-# Environments without a monitoring group skip the three plays below.
+# Environments without a monitoring group skip these two plays.
 - name: Export host metrics
   hosts: all
   tasks:
@@ -59,11 +66,6 @@
       ansible.builtin.include_role:
         name: node_exporter
       when: groups['monitoring'] | default([]) | length > 0
-
-- name: Configure the monitoring server
-  hosts: monitoring
-  roles:
-    - prometheus
 
 - name: Check that Prometheus sees every host
   hosts: all
