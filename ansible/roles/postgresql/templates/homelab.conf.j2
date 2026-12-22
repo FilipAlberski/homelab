@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+# firewalld and pg_hba.conf decide who can connect.
+listen_addresses = '*'
+port = {{ postgresql_port }}
+
+shared_buffers = {{ postgresql_shared_buffers }}
+effective_cache_size = {{ postgresql_effective_cache_size }}
+
+password_encryption = 'scram-sha-256'
+ssl = on
+ssl_cert_file = '/var/lib/pgsql/tls/server.crt'
+ssl_key_file = '/var/lib/pgsql/tls/server.key'
+ssl_min_protocol_version = 'TLSv1.2'
+
+log_connections = on
+log_disconnections = on
+log_min_duration_statement = 1s

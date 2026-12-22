@@ -43,3 +43,11 @@ all:
             monitoring-01:
               ansible_host: 192.0.2.220
               common_root_partition: /dev/sda3   # disk larger than the template
+        database:
+          vars:
+            postgresql_data_device: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
+            postgresql_databases:
+              - { name: app, clients: [192.0.2.143], password_ref: "op://homelab/db-01-app/password" }
+          hosts:
+            db-01:
+              ansible_host: 192.0.2.232

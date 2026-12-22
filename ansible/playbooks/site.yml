@@ -39,6 +39,11 @@
   roles:
     - common
 
+- name: Configure the database server
+  hosts: database
+  roles:
+    - postgresql
+
 # Runs before the proxy, which checks every site after a change.
 - name: Configure the monitoring server
   hosts: monitoring

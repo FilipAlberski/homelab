@@ -1,0 +1,33 @@
+---
+# The module refuses to format a disk that already has another filesystem.
+- name: Create the filesystem on an empty data disk
+  community.general.filesystem:
+    fstype: xfs
+    dev: "{{ postgresql_data_device }}"
+
+- name: Mount the data disk
+  ansible.posix.mount:
+    path: /var/lib/pgsql
+    src: "{{ postgresql_data_device }}"
+    fstype: xfs
+    # Without the disk the VM still boots, so SSH stays available.
+    opts: defaults,noatime,nofail
+    state: mounted
+
+- name: Create the systemd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/postgresql.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Start PostgreSQL only with the data disk mounted
+  ansible.builtin.copy:
+    content: |
+      [Unit]
+      RequiresMountsFor=/var/lib/pgsql
+    dest: /etc/systemd/system/postgresql.service.d/data-disk.conf
+    owner: root
+    group: root
+    mode: "0644"

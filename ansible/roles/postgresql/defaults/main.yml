@@ -1,0 +1,20 @@
+---
+# One entry per application. It creates a database and a user with the same name:
+#   - name: app
+#     clients: [192.0.2.50]     # IPv4 addresses of the application, may be empty
+#     password_ref: op://homelab/db-01-app/password
+#     conn_limit: 20            # optional, default below
+postgresql_databases: []
+postgresql_default_conn_limit: 20
+
+# Separate disk for /var/lib/pgsql. It is formatted only when it is empty.
+# Leave it unset to keep the data on the root filesystem.
+postgresql_data_device: ""
+
+postgresql_port: 5432
+# About 25% and 60% of the memory of a 4 GiB VM.
+postgresql_shared_buffers: 1GB
+postgresql_effective_cache_size: 2500MB
+
+# Names and addresses in the self-signed server certificate.
+postgresql_tls_san: "DNS:{{ inventory_hostname }},IP:{{ ansible_host }}"

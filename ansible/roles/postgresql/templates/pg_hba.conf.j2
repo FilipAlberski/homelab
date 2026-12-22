@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+# TYPE  DATABASE  USER  ADDRESS  METHOD
+# Administration: only the postgres system user on this host.
+local all postgres peer
+{% for db in postgresql_databases %}
+
+# {{ db.name }}: TLS and a password, only to its own database.
+hostssl {{ db.name }} {{ db.name }} 127.0.0.1/32 scram-sha-256
+{% for client in db.clients %}
+hostssl {{ db.name }} {{ db.name }} {{ client }}/32 scram-sha-256
+{% endfor %}
+{% endfor %}

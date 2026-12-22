@@ -1,0 +1,191 @@
+---
+- name: Check the database entries
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[a-z][a-z0-9_]{0,62}$')
+      - item.name not in ['postgres', 'template0', 'template1']
+      - item.password_ref is match('^op://')
+      - item.clients | reject('match', '^([0-9]{1,3}[.]){3}[0-9]{1,3}$') | list | length == 0
+    quiet: true
+  loop: "{{ postgresql_databases }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Prepare the data disk
+  ansible.builtin.include_tasks: storage.yml
+  when: postgresql_data_device | length > 0
+
+- name: Install PostgreSQL and the Python driver for Ansible
+  ansible.builtin.dnf:
+    name: [postgresql18-server, postgresql18-contrib, python3-psycopg2]
+    state: present
+
+# A new filesystem has no SELinux label for PostgreSQL yet.
+- name: Restore the SELinux labels
+  ansible.builtin.command: restorecon -Rv /var/lib/pgsql
+  register: postgresql_restorecon
+  changed_when: postgresql_restorecon.stdout | length > 0
+
+# The builtin provider keeps the sort order stable across glibc updates.
+- name: Create the database cluster
+  ansible.builtin.command:
+    cmd: postgresql-setup --initdb
+    creates: /var/lib/pgsql/data/PG_VERSION
+  environment:
+    PGSETUP_INITDB_OPTIONS: >-
+      --encoding=UTF8 --locale-provider=builtin --locale=C.UTF-8
+      --auth-local=peer --auth-host=scram-sha-256
+
+- name: Create the certificate directory
+  ansible.builtin.file:
+    path: /var/lib/pgsql/tls
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0700"
+
+- name: Create a self-signed server certificate
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - req
+      - -x509
+      - -newkey
+      - ec
+      - -pkeyopt
+      - ec_paramgen_curve:prime256v1
+      - -noenc
+      - -days
+      - "3650"
+      - -subj
+      - "/CN={{ inventory_hostname }}"
+      - -addext
+      - "subjectAltName={{ postgresql_tls_san }}"
+      - -keyout
+      - /var/lib/pgsql/tls/server.key
+      - -out
+      - /var/lib/pgsql/tls/server.crt
+    creates: /var/lib/pgsql/tls/server.crt
+  become: true
+  become_user: postgres
+
+- name: Load settings from conf.d
+  ansible.builtin.lineinfile:
+    path: /var/lib/pgsql/data/postgresql.conf
+    line: include_dir = 'conf.d'
+    regexp: ^include_dir\s
+  notify: Restart PostgreSQL
+
+- name: Create conf.d
+  ansible.builtin.file:
+    path: /var/lib/pgsql/data/conf.d
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0700"
+
+- name: Write the server settings
+  ansible.builtin.template:
+    src: homelab.conf.j2
+    dest: /var/lib/pgsql/data/conf.d/homelab.conf
+    owner: postgres
+    group: postgres
+    mode: "0600"
+  notify: Restart PostgreSQL
+
+- name: Write the access rules
+  ansible.builtin.template:
+    src: pg_hba.conf.j2
+    dest: /var/lib/pgsql/data/pg_hba.conf
+    owner: postgres
+    group: postgres
+    mode: "0600"
+  notify: Reload PostgreSQL
+
+- name: Start PostgreSQL
+  ansible.builtin.systemd_service:
+    name: postgresql
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Apply the configuration before creating databases
+  ansible.builtin.meta: flush_handlers
+
+# PostgreSQL ignores a broken pg_hba.conf on reload and keeps the old rules.
+- name: Require valid access rules
+  ansible.builtin.command:
+    argv:
+      - psql
+      - --no-psqlrc
+      - --tuples-only
+      - --no-align
+      - --command
+      - SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL
+  become: true
+  become_user: postgres
+  register: postgresql_hba_errors
+  changed_when: false
+  failed_when: postgresql_hba_errors.stdout | default('') | trim != '0'
+  when: not ansible_check_mode
+
+- name: Create a user for each application
+  community.postgresql.postgresql_user:
+    name: "{{ item.name }}"
+    role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION
+    conn_limit: "{{ item.conn_limit | default(postgresql_default_conn_limit) }}"
+    login_db: postgres
+  become: true
+  become_user: postgres
+  loop: "{{ postgresql_databases }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create a database for each application
+  community.postgresql.postgresql_db:
+    name: "{{ item.name }}"
+    owner: "{{ item.name }}"
+  become: true
+  become_user: postgres
+  loop: "{{ postgresql_databases }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+# By default every user may connect to every database.
+- name: Keep users out of databases they do not own
+  community.postgresql.postgresql_privs:
+    login_db: postgres
+    type: database
+    objs: "{{ item }}"
+    roles: PUBLIC
+    privs: ALL
+    state: absent
+  become: true
+  become_user: postgres
+  loop: "{{ ['postgres', 'template1'] + postgresql_databases | map(attribute='name') | list }}"
+
+- name: Set the application passwords only on explicit request
+  ansible.builtin.import_tasks: secret.yml
+  tags: [never, db_secret]
+
+- name: Allow only the listed clients through the firewall
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family="ipv4" source address="{{ item }}"
+      port port="{{ postgresql_port }}" protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ postgresql_databases | map(attribute='clients') | flatten | unique }}"
+
+- name: Verify that the port is closed for the controller
+  ansible.builtin.wait_for:
+    host: "{{ hostvars[inventory_hostname].ansible_host }}"
+    port: "{{ postgresql_port }}"
+    timeout: 3
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: postgresql_closed
+  failed_when: postgresql_closed is not search('Timeout')
+  when: not ansible_check_mode
