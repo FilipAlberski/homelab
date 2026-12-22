@@ -13,7 +13,7 @@ server. The first existing service now runs behind NGINX.
 | Serve a test name over HTTPS with automatic renewal | Done |
 | Move existing services behind NGINX | In progress |
 | Create the DNS record and the proxy site from one service entry | Done |
-| Run Terraform and Ansible checks on merge requests | Planned |
+| Run Terraform and Ansible checks on pull requests | Done |
 | Provision an isolated CI runner | Planned |
 | Build, scan and release one application by image digest | Planned |
 | Add metrics, alerts and a recovery drill | Planned |
