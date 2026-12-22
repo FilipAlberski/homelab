@@ -1,0 +1,95 @@
+---
+- name: Install Grafana and the SELinux module dependency
+  ansible.builtin.dnf:
+    name: [grafana, python3-libsemanage]
+    state: present
+
+- name: Sync the admin password only on explicit request
+  ansible.builtin.import_tasks: secret.yml
+  tags: [never, grafana_secret]
+
+- name: Read the password file state
+  ansible.builtin.stat:
+    path: "{{ grafana_admin_password_file }}"
+  register: grafana_password_stat
+
+# Without the file Grafana would create the admin account with a default password.
+- name: Require the password file before the first start
+  ansible.builtin.assert:
+    that:
+      - grafana_password_stat.stat.exists
+      - grafana_password_stat.stat.pw_name == 'root'
+      - grafana_password_stat.stat.gr_name == 'grafana'
+      - grafana_password_stat.stat.mode == '0640'
+    fail_msg: "Run: make grafana-secret ENV=<env> HOST={{ inventory_hostname }}"
+
+- name: Allow Grafana to connect to Prometheus
+  ansible.posix.seboolean:
+    name: grafana_can_tcp_connect_prometheus_port
+    state: true
+    persistent: true
+  when: ansible_facts.selinux.status | default('disabled') == 'enabled'
+
+- name: Write grafana.ini
+  ansible.builtin.template:
+    src: grafana.ini.j2
+    dest: /etc/grafana/grafana.ini
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart Grafana
+
+- name: Add the Prometheus data source and the dashboard folder
+  ansible.builtin.template:
+    src: "{{ item }}.yml.j2"
+    dest: "/etc/grafana/provisioning/{{ item }}/homelab.yml"
+    owner: root
+    group: grafana
+    mode: "0640"
+  loop: [datasources, dashboards]
+  notify: Restart Grafana
+
+- name: Create the dashboard directory
+  ansible.builtin.file:
+    path: /etc/grafana/dashboards
+    state: directory
+    owner: root
+    group: grafana
+    mode: "0750"
+
+- name: Copy the host dashboard
+  ansible.builtin.copy:
+    src: hosts.json
+    dest: /etc/grafana/dashboards/hosts.json
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart Grafana
+
+- name: Start Grafana
+  ansible.builtin.systemd_service:
+    name: grafana-server
+    state: started
+    enabled: true
+
+- name: Apply the configuration before the checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Allow only the proxy to connect
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family="ipv4" source address="{{ item }}"
+      port port="{{ grafana_port }}" protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ grafana_clients }}"
+
+- name: Wait until Grafana and its database are ready
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ grafana_port }}/api/health"
+  register: grafana_health
+  until: grafana_health.json.database | default('') == 'ok'
+  retries: 20
+  delay: 3
+  when: not ansible_check_mode

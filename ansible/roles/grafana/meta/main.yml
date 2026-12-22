@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: grafana
+  author: homelab
+  description: Grafana with a Prometheus data source and a host dashboard
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: EL
+      versions: ["10"]
+dependencies: []
