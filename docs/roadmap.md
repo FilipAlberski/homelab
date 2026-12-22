@@ -17,7 +17,8 @@ server. The first existing service now runs behind NGINX.
 | Provision an isolated CI runner | Planned |
 | Build, scan and release one application by image digest | Planned |
 | Collect host metrics with Prometheus | Done |
-| Add dashboards, alerts and a recovery drill | Planned |
+| Show host metrics in Grafana behind NGINX | Done |
+| Add alerts and a recovery drill | Planned |
 | Deploy staging with Kubernetes and Argo CD | Planned |
 | Restore database and etcd backups from off-host storage | Planned |
 | Test SOPS, image signing and admission policies in audit mode | Planned |

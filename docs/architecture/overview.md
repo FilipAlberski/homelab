@@ -15,7 +15,8 @@ A host outage affects every VM.
 | Certificates | Certbot | Let's Encrypt via Cloudflare DNS-01, renewal timer |
 | Applications (planned) | Kubernetes + GitOps | Workloads, rolled out from Git |
 | Metrics | Prometheus, node_exporter | CPU, memory, disk and network of each managed VM |
-| Dashboards and alerts (planned) | Grafana, Alertmanager | Views of the metrics, notifications |
+| Dashboards | Grafana | Host overview, provisioned from files |
+| Alerts (planned) | Alertmanager | Notifications |
 
 Each resource has exactly one owner. Terraform ignores cloud-init and power state
 after creation so that it never fights Ansible or an operator's intentional stop.
