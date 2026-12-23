@@ -49,7 +49,7 @@ Create the private copy of the Argo CD application. The second command must
 print nothing:
 
 ```sh
-sed -e 's/envelopr-staging\.example\.com/envelopr-staging.<domain>/' \
+sed -e 's/envelopr\.staging\.example\.com/envelopr.staging.<domain>/' \
     kubernetes/argocd/apps.example.yaml > kubernetes/argocd/apps.yaml
 grep -nE '192\.0\.2\.|example\.com' kubernetes/argocd/apps.yaml
 ```
@@ -147,7 +147,7 @@ Keep the HTTPS origin for the request headers. Change these lines in the copy:
 Use the staging URL from `apps.yaml`:
 
 ```sh
-node seed-local.ts 'https://envelopr-staging.<domain>' &&
+node seed-local.ts 'https://envelopr.staging.<domain>' &&
 curl -fsS http://127.0.0.1:13000/api/instance |
   jq -e '.needsSetup == false and .allowRegistration == false'
 ```
@@ -158,11 +158,12 @@ Stop the port forward with Ctrl-C and discard the local copy.
 
 ## 6. Name and proxy
 
-Only when the app is healthy, because `make site` checks every service. Add this
-to `web_services` in the private inventory and run `make site ENV=prod`:
+Only when the app is healthy, because `make site` checks every service. The
+certificate must include `*.staging.<domain>`, because a wildcard covers one
+level only ([certbot](../../ansible/roles/certbot/README.md)). Add this to `web_services` in the private inventory and run `make site ENV=prod`:
 
 ```yaml
-- name: envelopr-staging
+- name: envelopr.staging
   upstream: http://192.0.2.241:30080   # worker, not the control plane
   tls: true
   max_body: 10m
@@ -176,13 +177,13 @@ the entry if the cluster stays off for longer.
 ## 7. Check
 
 ```sh
-curl -i 'https://envelopr-staging.<domain>/healthz'   # 200 {"status":"ok"}
+curl -i 'https://envelopr.staging.<domain>/healthz'   # 200 {"status":"ok"}
 curl -m 5 'http://<worker-ip>:30080/'                 # must time out
 kubectl -n envelopr-staging get pods,ingress
 ```
 
 Log in as the demo user. In Grafana, Explore shows
-`probe_success{instance="envelopr-staging.<domain>"}`.
+`probe_success{instance="envelopr.staging.<domain>"}`.
 
 | Answer | Look at |
 |---|---|

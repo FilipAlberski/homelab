@@ -26,11 +26,11 @@ patches:
               - name: envelopr
                 env:
                   - name: APP_URL
-                    value: https://envelopr-staging.example.com
+                    value: https://envelopr.staging.example.com
   - target:
       kind: Ingress
       name: envelopr
     patch: |-
       - op: replace
         path: /spec/rules/0/host
-        value: envelopr-staging.example.com
+        value: envelopr.staging.example.com

@@ -21,7 +21,7 @@ http {
     log_format journal escape=json
         '{"client":"$remote_addr","method":"$request_method","host":"$host",'
         '"path":"$uri","status":$status,"bytes":$body_bytes_sent,'
-        '"seconds":$request_time,"upstream_status":"$upstream_status"}';
+        '"seconds":$request_time,"upstream":"$upstream_addr","upstream_status":"$upstream_status"}';
     access_log syslog:server=unix:/dev/log,tag=nginx_access,nohostname journal;
 {% endif %}
     sendfile on;
