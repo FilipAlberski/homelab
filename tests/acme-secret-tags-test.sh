@@ -36,4 +36,15 @@ if grep -q '^certbot : ' <<<"$console_run"; then
   fail "console tag runs certbot tasks"
 fi
 
+# A play with its own tag, run with --tags, also selects tasks tagged "never".
+# Each of them must therefore check that its own tag was asked for.
+guarded=0
+while IFS=: read -r file line tags; do
+  tag=$(sed -E 's/.*\[never, ([a-z_]+)\].*/\1/' <<<"$tags")
+  sed -n "$((line - 1))p" "$file" | grep -qF "when: \"'$tag' in ansible_run_tags\"" ||
+    fail "$file:$line has no check for its own tag"
+  guarded=$((guarded + 1))
+done < <(grep -rnE 'tags: .*never' roles playbooks)
+[[ "$guarded" -ge 5 ]] || fail "expected at least 5 tasks tagged never, found $guarded"
+
 echo "acme-secret tag checks passed"

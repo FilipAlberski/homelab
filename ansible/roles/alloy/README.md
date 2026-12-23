@@ -25,11 +25,14 @@ stored next to each line and can be searched, too.
 Use them in Grafana under Explore, or open the **Logs** dashboard.
 
 ```logql
-{host="db-01", level=~"emerg|alert|crit|error"}
+{host="dns-01", level=~"emerg|alert|crit|error"}
 {unit="nginx.service"} | identifier="nginx_error"
 {unit="nginx.service"} | identifier="nginx_access" | json | status >= 500
 {unit="sshd.service"} |= "Accepted"
 ```
+
+PostgreSQL writes its own log files in `/var/lib/pgsql/data/log` on `db-01`, so
+SQL errors are not in Loki.
 
 ## When Loki is down
 

@@ -96,4 +96,6 @@
 
 - name: Sync console passwords only on explicit request
   ansible.builtin.import_tasks: console.yml
+  # A tag on the whole play would also select this task, so ask for its own tag.
+  when: "'console' in ansible_run_tags"
   tags: [never, console]

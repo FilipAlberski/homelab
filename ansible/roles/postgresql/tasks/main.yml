@@ -166,6 +166,8 @@
 
 - name: Set the application passwords only on explicit request
   ansible.builtin.import_tasks: secret.yml
+  # A tag on the whole play would also select this task, so ask for its own tag.
+  when: "'db_secret' in ansible_run_tags"
   tags: [never, db_secret]
 
 - name: Set up the daily dumps

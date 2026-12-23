@@ -49,6 +49,12 @@
   roles:
     - loki
 
+# DNS needs no secrets, so it comes before the servers that can stop without them.
+- name: Configure the DNS server
+  hosts: dns
+  roles:
+    - bind
+
 # Runs before the proxy, which checks every site after a change.
 - name: Configure the monitoring server
   hosts: monitoring
@@ -59,11 +65,6 @@
     - role: alertmanager
       when: alertmanager_enabled | default(false)
     - grafana
-
-- name: Configure the DNS server
-  hosts: dns
-  roles:
-    - bind
 
 - name: Configure the reverse proxy
   hosts: proxy
