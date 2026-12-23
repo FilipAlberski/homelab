@@ -19,6 +19,7 @@ server. The first existing service now runs behind NGINX.
 | Build, scan and release one application by image digest | Planned |
 | Collect host metrics with Prometheus | Done |
 | Show host metrics in Grafana behind NGINX | Done |
+| Collect logs with Loki and Alloy | Code ready, not deployed |
 | Add alerts and a recovery drill | Code ready, not deployed |
 | Deploy a PostgreSQL server with per-application access | Done |
 | Dump the databases every day and test a restore | Done |

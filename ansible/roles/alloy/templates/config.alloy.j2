@@ -1,0 +1,94 @@
+// {{ ansible_managed }}
+logging {
+  level = "warn"
+}
+
+// Labels: host, unit, level and job. Everything else would create too many streams.
+loki.relabel "journal" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal__systemd_unit"]
+    target_label  = "unit"
+  }
+  // user@1000.service becomes user@.service
+  rule {
+    source_labels = ["unit"]
+    regex         = "(.+)@.+\\.([a-z]+)"
+    replacement   = "$1@.$2"
+    target_label  = "unit"
+  }
+  // session-12.scope becomes session.scope
+  rule {
+    source_labels = ["unit"]
+    regex         = "(session|run)-.+\\.([a-z]+)"
+    replacement   = "$1.$2"
+    target_label  = "unit"
+  }
+  rule {
+    source_labels = ["__journal__transport"]
+    regex         = "(kernel|audit)"
+    target_label  = "unit"
+  }
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    target_label  = "level"
+  }
+  rule {
+    source_labels = ["__journal_syslog_identifier"]
+    target_label  = "identifier"
+  }
+}
+
+loki.source.journal "journal" {
+  max_age       = "{{ alloy_journal_max_age }}"
+  labels        = { host = "{{ inventory_hostname }}", job = "journal" }
+  relabel_rules = loki.relabel.journal.rules
+  forward_to    = [loki.process.journal.receiver]
+}
+
+loki.process "journal" {
+  // NGINX error lines contain the full URL, the referrer and sometimes a header.
+  stage.match {
+    selector = "{identifier=~\"nginx.*\"}"
+
+    stage.replace {
+      expression = "(, referrer: .*)"
+      replace    = ""
+    }
+    stage.replace {
+      expression = "\\?([^ ]*)"
+      replace    = "[removed]"
+    }
+    stage.replace {
+      expression = "invalid header(.*) while "
+      replace    = " [removed]"
+    }
+  }
+
+  // Loki repeats this for every query, because deleting is turned off.
+  stage.match {
+    selector = "{unit=\"loki.service\"}"
+
+    stage.drop {
+      expression = "deletion is not available for this tenant"
+    }
+  }
+
+  // Searchable, but not a label.
+  stage.structured_metadata {
+    values = { identifier = "" }
+  }
+
+  forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "{{ alloy_loki_url }}/loki/api/v1/push"
+    // Retry without a limit. When the queue is full, Alloy stops reading the
+    // journal and continues from the same place later.
+    max_backoff_retries = 0
+    max_backoff_period  = "1m"
+  }
+}

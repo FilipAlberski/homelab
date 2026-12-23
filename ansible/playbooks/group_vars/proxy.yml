@@ -15,3 +15,6 @@ nginx_test_upstream: "http://127.0.0.1:{{ nginx_test_backend_port }}"
 
 # The proxy serves the certificate that Certbot keeps under this name.
 nginx_tls_cert_name: "{{ certbot_cert_name if certbot_enabled | default(false) else '' }}"
+
+# NGINX logs reach Loki through the journal.
+nginx_log_to_journal: "{{ groups['logging'] | default([]) | length > 0 }}"

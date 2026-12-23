@@ -57,6 +57,9 @@ ansible/
   roles/prometheus/        Prometheus for every managed host, reached over an SSH tunnel
   roles/alertmanager/      Prometheus alerts sent to Telegram, off by default
   roles/blackbox_exporter/ probes of every web service and the DNS server
+  roles/loki/              central logs, readable only by managed hosts
+  roles/alloy/             sends the journal and NGINX logs to Loki
+  roles/grafana_repo/      signed package source for Loki and Alloy
   roles/grafana/           Grafana with a host dashboard, behind NGINX
   roles/postgresql/        PostgreSQL with one database and user per application
   roles/certbot/           Let's Encrypt with Cloudflare DNS-01 and automatic renewal

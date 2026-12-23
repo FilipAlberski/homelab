@@ -44,6 +44,11 @@
   roles:
     - postgresql
 
+- name: Configure the log server
+  hosts: logging
+  roles:
+    - loki
+
 # Runs before the proxy, which checks every site after a change.
 - name: Configure the monitoring server
   hosts: monitoring
@@ -85,3 +90,13 @@
         name: prometheus
         tasks_from: verify
       when: groups['monitoring'] | default([]) | length > 0
+
+# Environments without a logging group skip this play.
+- name: Send the journal to Loki
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install Alloy
+      ansible.builtin.include_role:
+        name: alloy
+      when: groups['logging'] | default([]) | length > 0

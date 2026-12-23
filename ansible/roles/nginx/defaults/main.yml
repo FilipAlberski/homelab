@@ -28,5 +28,8 @@ nginx_test_backend: true
 nginx_test_backend_port: 8008
 nginx_test_backend_text: homelab test backend
 
+# Also send access and error logs to the journal, where Alloy picks them up.
+nginx_log_to_journal: false
+
 # SELinux blocks connections from nginx to other hosts and ports by default.
 nginx_selinux_network_connect: true

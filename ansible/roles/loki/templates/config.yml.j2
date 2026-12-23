@@ -1,0 +1,47 @@
+# {{ ansible_managed }}
+auth_enabled: false
+
+server:
+  http_listen_port: {{ loki_port }}
+  grpc_listen_address: 127.0.0.1
+  log_level: warn
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: {{ loki_data_dir }}
+  storage:
+    filesystem:
+      chunks_directory: {{ loki_data_dir }}/chunks
+      rules_directory: {{ loki_data_dir }}/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: "2026-01-01"
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+ingester:
+  wal:
+    # The default of 4GB is more than this VM has.
+    replay_memory_ceiling: 512MB
+
+# Without the compactor Loki would keep everything.
+compactor:
+  retention_enabled: true
+  delete_request_store: filesystem
+
+limits_config:
+  retention_period: {{ loki_retention }}
+  # No deleting over HTTP, because Loki has no login.
+  deletion_mode: disabled
+
+analytics:
+  reporting_enabled: false

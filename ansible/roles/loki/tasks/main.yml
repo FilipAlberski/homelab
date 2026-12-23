@@ -1,0 +1,66 @@
+---
+- name: Install Loki
+  ansible.builtin.dnf:
+    name: "loki-{{ loki_version }}"
+    enablerepo: grafana
+    state: present
+  notify: Restart Loki
+
+- name: Create the data directory
+  ansible.builtin.file:
+    path: "{{ loki_data_dir }}"
+    state: directory
+    owner: loki
+    group: loki
+    mode: "0750"
+
+- name: Write the configuration after Loki accepts it
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: /etc/loki/config.yml
+    owner: root
+    group: loki
+    mode: "0640"
+    validate: /usr/bin/loki -verify-config -config.file=%s
+  notify: Restart Loki
+
+- name: Start Loki
+  ansible.builtin.systemd_service:
+    name: loki
+    state: started
+    enabled: true
+
+- name: Apply the configuration before the checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Allow only managed hosts to connect
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family="ipv4" source address="{{ item }}"
+      port port="{{ loki_port }}" protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ loki_clients }}"
+
+# Loki reports ready about 15 seconds after a start.
+- name: Wait until Loki is ready
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ loki_port }}/ready"
+  register: loki_ready
+  until: loki_ready.status == 200
+  retries: 20
+  delay: 3
+  when: not ansible_check_mode
+
+- name: Verify that the port is closed for the controller
+  ansible.builtin.wait_for:
+    host: "{{ hostvars[inventory_hostname].ansible_host }}"
+    port: "{{ loki_port }}"
+    timeout: 3
+  delegate_to: localhost
+  vars:
+    ansible_become: false
+  register: loki_closed
+  failed_when: loki_closed is not search('Timeout')
+  when: not ansible_check_mode

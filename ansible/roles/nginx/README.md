@@ -45,6 +45,9 @@ NGINX is the only proxy in front of the backends, so it replaces
 `X-Forwarded-Port` instead of trusting what the client sent. WebSocket
 upgrades are passed on. A typo in a site option stops the run.
 
+With `nginx_log_to_journal` a copy of the logs goes to the journal for Loki. The
+[alloy role](../alloy/README.md) lists the fields.
+
 A small backend on `127.0.0.1:8008` answers with fixed text, and `/headers`
 shows the forwarded headers it received. The `proxy` group sends
 `nginx_test_name` there, which lets you test DNS and routing before real
