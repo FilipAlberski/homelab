@@ -1,5 +1,6 @@
 ---
 - name: Check the database entries
+  tags: [db_access]
   ansible.builtin.assert:
     that:
       - item.name is match('^[a-z][a-z0-9_]{0,62}$')
@@ -94,6 +95,7 @@
   notify: Restart PostgreSQL
 
 - name: Write the access rules
+  tags: [db_access]
   ansible.builtin.template:
     src: pg_hba.conf.j2
     dest: /var/lib/pgsql/data/pg_hba.conf
@@ -110,10 +112,12 @@
     daemon_reload: true
 
 - name: Apply the configuration before creating databases
+  tags: [db_access]
   ansible.builtin.meta: flush_handlers
 
 # PostgreSQL ignores a broken pg_hba.conf on reload and keeps the old rules.
 - name: Require valid access rules
+  tags: [db_access]
   ansible.builtin.command:
     argv:
       - psql
@@ -130,6 +134,7 @@
   when: not ansible_check_mode
 
 - name: Create a user for each application
+  tags: [db_connections]
   community.postgresql.postgresql_user:
     name: "{{ item.name }}"
     role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION
@@ -178,6 +183,7 @@
   when: postgresql_metrics_enabled
 
 - name: Allow only the listed clients through the firewall
+  tags: [db_access]
   ansible.posix.firewalld:
     rich_rule: >-
       rule family="ipv4" source address="{{ item }}"
@@ -188,6 +194,7 @@
   loop: "{{ postgresql_databases | map(attribute='clients') | flatten | unique }}"
 
 - name: Verify that the port is closed for the controller
+  tags: [db_access]
   ansible.builtin.wait_for:
     host: "{{ hostvars[inventory_hostname].ansible_host }}"
     port: "{{ postgresql_port }}"

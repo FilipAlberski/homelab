@@ -71,7 +71,8 @@
   roles:
     - role: certbot
       when: certbot_enabled | default(false)
-    - nginx
+    - role: nginx
+      tags: [nginx_sites]
 
 # Environments without a monitoring group skip these two plays.
 - name: Export host metrics

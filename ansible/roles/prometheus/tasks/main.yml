@@ -40,6 +40,7 @@
   notify: Reload Prometheus
 
 - name: Write prometheus.yml after promtool accepts it
+  tags: [prometheus_targets]
   ansible.builtin.template:
     src: prometheus.yml.j2
     dest: /etc/prometheus/prometheus.yml

@@ -26,11 +26,13 @@
 | Dump the databases every day and restore a dump with test data | Done |
 | Back up the VMs every day | Done for four VMs, first backup of the logging VM still ahead |
 | Restore a whole VM on an isolated copy ([runbook](runbooks/restore-vm.md)) | Planned |
-| Move the first application to the PostgreSQL server | Planned |
+| Move the first application to the PostgreSQL server | Done |
 | Keep a copy of the backups in another place and restore from it | Planned |
 | **Next** | |
 | Write and test staging manifests for Traefik and Argo CD in a local cluster | Done |
 | Build a small Kubernetes cluster with kubeadm | Done |
+| Run Envelopr on two workers | Done |
+| Test losing one worker | Planned |
 | Deploy one application to staging with Argo CD, by image digest | Planned |
 | Test a small AWS setup | Code ready, not deployed |
 | Try SOPS, image signing and admission policies | Planned |

@@ -33,6 +33,13 @@ http {
         ''      close;
     }
 
+{% for site in nginx_proxy_sites if site.upstream_peer is defined %}
+    upstream pool_{{ site.name }} {
+        zone pool_{{ site.name }} 64k;
+        server {{ site.upstream | replace('http://', '') }} max_fails=1 fail_timeout=10s;
+        server {{ site.upstream_peer | replace('http://', '') }} max_fails=1 fail_timeout=10s;
+    }
+{% endfor %}
     # Names without a site below end here.
     server {
         listen 80 default_server;
@@ -102,7 +109,14 @@ http {
         client_max_body_size {{ site.max_body | default(nginx_default_max_body) }};
 
         location / {
+{% if site.upstream_peer is defined %}
+            proxy_pass http://pool_{{ site.name }};
+            proxy_connect_timeout 3s;
+            proxy_next_upstream error timeout http_502 http_503 http_504;
+            proxy_next_upstream_tries 2;
+{% else %}
             proxy_pass {{ site.upstream }};
+{% endif %}
             proxy_http_version 1.1;
             proxy_set_header Host $host;
             proxy_set_header Upgrade $http_upgrade;

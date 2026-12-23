@@ -1,0 +1,28 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: prod-envelopr
+resources:
+  - ../prod
+  - budget.yaml
+replicas:
+  - name: envelopr
+    count: 2
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: envelopr
+      spec:
+        template:
+          spec:
+            affinity:
+              podAntiAffinity:
+                requiredDuringSchedulingIgnoredDuringExecution:
+                  - topologyKey: kubernetes.io/hostname
+                    # Allow an old and a new revision to share a worker during rollout.
+                    matchLabelKeys: [pod-template-hash]
+                    labelSelector:
+                      matchLabels:
+                        app.kubernetes.io/name: envelopr

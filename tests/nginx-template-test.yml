@@ -13,6 +13,7 @@
       - { name: test.lab.example, upstream: "http://127.0.0.1:8008" }
       - name: app.example.com
         upstream: http://10.20.0.20:3100
+        upstream_peer: http://10.20.0.21:3100
         tls: true
         max_body: 10m
         read_timeout: 180s
@@ -57,6 +58,12 @@
       - why: documentation address as upstream
         want: false
         sites: [{ name: a.example.com, upstream: "http://192.0.2.10:3000" }]
+      - why: duplicate peer
+        want: false
+        sites: [{ name: a.example.com, upstream: "http://10.20.0.2:80", upstream_peer: "http://10.20.0.2:80" }]
+      - why: peer with a path
+        want: false
+        sites: [{ name: a.example.com, upstream: "http://10.20.0.2:80", upstream_peer: "http://10.20.0.3:80/x" }]
       - why: duplicate names
         want: false
         sites:
@@ -67,6 +74,17 @@
       ansible.builtin.set_fact:
         nginx_sites: "{{ sample_sites }}"
         nginx_tls_cert_name: example.com
+
+    - name: Check the two HTTP servers and the single backend
+      ansible.builtin.assert:
+        that:
+          - "'server 10.20.0.20:3100 max_fails=1 fail_timeout=10s;' in rendered"
+          - "'server 10.20.0.21:3100 max_fails=1 fail_timeout=10s;' in rendered"
+          - "'proxy_pass http://pool_app.example.com;' in app"
+          - "'proxy_next_upstream_tries 2;' in app"
+          - "'non_idempotent' not in app"
+          - "'proxy_pass http://127.0.0.1:8008;' in test_site"
+          - "'proxy_next_upstream' not in test_site"
 
     - name: Check forwarded headers
       ansible.builtin.assert:
