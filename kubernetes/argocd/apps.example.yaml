@@ -1,6 +1,8 @@
 ---
-# Copy to apps.yaml, which Git ignores, with the real proxy address and staging
-# name. The command is in docs/runbooks/deploy-staging.md.
+# Copy to apps.yaml, which Git ignores, with the real staging name. The command
+# is in docs/runbooks/deploy-staging.md.
+# Argo CD may only write to staging. Traefik also serves production, so it is
+# not managed here.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -11,55 +13,9 @@ spec:
     - https://github.com/filipalberski/homelab.git
   destinations:
     - server: https://kubernetes.default.svc
-      namespace: traefik
-    - server: https://kubernetes.default.svc
       namespace: envelopr-staging
   clusterResourceWhitelist:
     - { group: "", kind: Namespace }
-    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
-    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
-    - { group: networking.k8s.io, kind: IngressClass }
----
-apiVersion: argoproj.io/v1alpha1
-kind: Application
-metadata:
-  name: traefik
-  namespace: argocd
-spec:
-  project: homelab
-  source:
-    repoURL: https://github.com/filipalberski/homelab.git
-    targetRevision: main
-    path: kubernetes/platform/traefik
-    kustomize:
-      patches:
-        - patch: |-
-            apiVersion: apps/v1
-            kind: DaemonSet
-            metadata:
-              name: traefik
-            spec:
-              template:
-                spec:
-                  containers:
-                    - name: traefik
-                      env:
-                        - name: PROXY_IP
-                          value: 192.0.2.11
-        - target:
-            kind: NetworkPolicy
-            name: traefik
-          patch: |-
-            - op: replace
-              path: /spec/ingress/0/from/0/ipBlock/cidr
-              value: 192.0.2.11/32
-  destination:
-    server: https://kubernetes.default.svc
-    namespace: traefik
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: Application

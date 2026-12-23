@@ -9,10 +9,10 @@ client -> NGINX (proxy VM, TLS) -> node:30080 -> Traefik -> app -> PostgreSQL
 
 ```
 platform/argocd/     Argo CD, pinned upstream manifests
-platform/traefik/    Traefik for staging
-platform/traefik-prod/  Traefik for production
+platform/traefik/    Traefik base, staging only
+platform/traefik-prod/  Traefik for production and staging
 apps/envelopr/       base and overlays for staging and production
-argocd/              example Argo CD applications
+argocd/              example Argo CD project and staging application
 ```
 
 Traefik keeps `X-Forwarded-*` headers only from the proxy, and a NetworkPolicy
@@ -36,14 +36,14 @@ namespace cannot reach the Internet, so the app's AI assistant does not work.
 check, release, go back and remove. `make k8s-validate` checks the manifests
 without a cluster.
 
-The real proxy address and staging name are not in Git. They are in
-`argocd/apps.yaml`, a private copy of `apps.example.yaml` that Git ignores, and
-Argo CD puts them over the example values. The Secret comes from 1Password.
+The real staging name is not in Git. It is in `argocd/apps.yaml`, a private
+copy of `apps.example.yaml` that Git ignores, and Argo CD puts it over the
+example value. The Secret comes from 1Password.
 
 ## Production
 
-I run Traefik and Envelopr directly on the cluster. The Argo CD example
-targets staging and would replace the production Traefik configuration.
+I apply Traefik and production Envelopr by hand. Argo CD manages staging only,
+and its project cannot write to other namespaces.
 
 ```sh
 kubectl kustomize kubernetes/platform/traefik-prod

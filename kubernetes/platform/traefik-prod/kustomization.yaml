@@ -13,4 +13,4 @@ patches:
         value: --providers.kubernetesingress.namespaces=envelopr-staging
       - op: replace
         path: /spec/template/spec/containers/0/args/4
-        value: --providers.kubernetesingress.namespaces=prod-envelopr
+        value: --providers.kubernetesingress.namespaces=prod-envelopr,envelopr-staging

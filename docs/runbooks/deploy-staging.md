@@ -1,17 +1,15 @@
 # Deploy staging
 
-Use a separate cluster for this example. Its Traefik Application would
-replace the production controller and stop routing production traffic.
-
 Puts the staging copy of Envelopr on the Kubernetes cluster. Argo CD reads the
-manifests from `main`, so merge changes first. How the parts fit together is in
+manifests from `main`, so merge changes first. Traefik is shared with
+production and is updated by hand. How the parts fit together is in
 [kubernetes/README.md](../../kubernetes/README.md).
 
 Every command below uses this cluster only:
 
 ```sh
 export KUBECONFIG=$HOME/.kube/homelab.conf
-kubectl get nodes   # must show k8s-cp-01 and k8s-worker-01, both Ready
+kubectl get nodes   # must show the homelab nodes, all Ready
 ```
 
 ## 1. Image
@@ -47,22 +45,46 @@ PostgreSQL keeps the password from its first start, so changing it only in
 
 ## 4. Application
 
-Create the private copy of the Argo CD applications. The second command must
+Create the private copy of the Argo CD application. The second command must
 print nothing:
 
 ```sh
-sed -e 's/192\.0\.2\.11/<proxy-ip>/' \
-    -e 's/envelopr-staging\.example\.com/envelopr-staging.<domain>/' \
+sed -e 's/envelopr-staging\.example\.com/envelopr-staging.<domain>/' \
     kubernetes/argocd/apps.example.yaml > kubernetes/argocd/apps.yaml
 grep -nE '192\.0\.2\.|example\.com' kubernetes/argocd/apps.yaml
 ```
 
-Replace both placeholders before applying. On the first start the app may
+Replace the placeholder before applying. On the first start the app may
 restart until PostgreSQL is ready.
 
 ```sh
 kubectl apply -f kubernetes/argocd/apps.yaml
 ```
+
+The application stays `Progressing` until Traefik serves its Ingress.
+
+### Traefik
+
+Traefik needs the RoleBinding from the staging namespace before it watches it.
+Without it Traefik may stop loading routes, production included. This must
+print `traefik-ingress`:
+
+```sh
+kubectl -n envelopr-staging get rolebinding traefik-ingress -o name
+```
+
+Compare first. Only the list of namespaces may differ:
+
+```sh
+kubectl kustomize kubernetes/platform/traefik-prod |
+  sed 's/192\.0\.2\.11/<proxy-ip>/' > /tmp/traefik.yaml
+kubectl diff -f /tmp/traefik.yaml
+kubectl apply -f /tmp/traefik.yaml
+kubectl -n traefik rollout status daemonset/traefik --timeout=180s
+```
+
+Pods restart one node at a time. Check production right after. To go back, run
+`kubectl -n traefik rollout undo daemonset/traefik`.
 
 Run the [rollout check](#rollout-check) before adding the DNS record.
 
@@ -79,11 +101,11 @@ git show origin/main:kubernetes/apps/envelopr/overlays/staging/kustomization.yam
 ```
 
 ```sh
-kubectl -n argocd get applications traefik envelopr-staging \
+kubectl -n argocd get application envelopr-staging \
   -o custom-columns=NAME:.metadata.name,COMMIT:.status.sync.revision,SYNC:.status.sync.status,HEALTH:.status.health.status
 ```
 
-Wait until both rows show that commit, `Synced` and `Healthy`. Then check
+Wait until the row shows that commit, `Synced` and `Healthy`. Then check
 that the rollout finishes and the image ends in the expected `@sha256:…`.
 
 ```sh
@@ -195,8 +217,10 @@ digest, then repeat step 7.
 
 ## Remove
 
-Remove the `web_services` entry and run `make site ENV=prod` first. This deletes
-the database too:
+Remove the `web_services` entry and run `make site ENV=prod` first. Then take
+`envelopr-staging` out of `platform/traefik-prod` and apply it as in
+[Traefik](#traefik), because Traefik cannot watch a namespace without its
+RoleBinding. Only then delete the application. This deletes the database too:
 
 ```sh
 kubectl -n argocd delete application envelopr-staging
