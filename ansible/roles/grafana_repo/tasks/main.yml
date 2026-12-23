@@ -1,0 +1,30 @@
+---
+# Fingerprint: B53A E77B ADB6 30A6 8304 6005 963F A277 1045 8545
+- name: Copy the Grafana signing key
+  ansible.builtin.copy:
+    src: RPM-GPG-KEY-grafana
+    dest: /etc/pki/rpm-gpg/RPM-GPG-KEY-grafana
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Trust the key for package signatures
+  ansible.builtin.rpm_key:
+    key: /etc/pki/rpm-gpg/RPM-GPG-KEY-grafana
+    fingerprint: B53AE77BADB630A683046005963FA27710458545
+    state: present
+
+# The repository also has a newer grafana package. It stays disabled and limited
+# to two packages, so updates never replace Grafana from Rocky Linux.
+- name: Add the Grafana repository, disabled by default
+  ansible.builtin.yum_repository:
+    name: grafana
+    description: Grafana
+    baseurl: https://rpm.grafana.com
+    enabled: false
+    includepkgs: [alloy, loki]
+    gpgcheck: true
+    gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-grafana
+    repo_gpgcheck: true
+    sslverify: true
+    mode: "0644"

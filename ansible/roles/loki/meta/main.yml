@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  role_name: loki
+  author: homelab
+  description: Loki server for the logs of managed hosts
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: EL
+      versions: ["10"]
+dependencies:
+  - role: grafana_repo

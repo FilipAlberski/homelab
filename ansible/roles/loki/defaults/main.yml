@@ -1,0 +1,10 @@
+---
+loki_version: 3.7.11
+loki_port: 3100
+# IPv4 addresses allowed to send and read logs. Loki has no login, so everyone
+# else is blocked by firewalld.
+loki_clients: []
+
+# Older logs are deleted. Loki has no size limit, so watch the disk.
+loki_retention: 30d
+loki_data_dir: /var/lib/loki

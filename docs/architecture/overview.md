@@ -16,6 +16,7 @@ A host outage affects every VM.
 | Database | PostgreSQL | One database and user per application, no clients yet |
 | Applications (planned) | Kubernetes + GitOps | Workloads, rolled out from Git |
 | Metrics | Prometheus, node_exporter | CPU, memory, disk and network of each managed VM |
+| Logs (not deployed yet) | Loki, Alloy | Journal of each managed VM and NGINX logs, kept for 30 days |
 | Dashboards | Grafana | Host overview, provisioned from files |
 | Probes (not deployed yet) | blackbox_exporter | HTTP, TLS and DNS checks from `web_services` |
 | Alerts (not deployed yet) | Alertmanager | Prometheus alerts sent to Telegram |

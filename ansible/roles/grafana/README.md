@@ -23,3 +23,6 @@ firewalld accepts connections only from the proxy. Add the service to
 ```yaml
 - { name: grafana, upstream: "http://192.0.2.220:3000", tls: true, check_path: /api/health }
 ```
+
+With a host in the `logging` group, Grafana also gets Loki as a data source and
+the **Logs** dashboard.

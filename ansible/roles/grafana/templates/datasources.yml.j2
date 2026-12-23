@@ -10,3 +10,11 @@ datasources:
     editable: false
     jsonData:
       timeInterval: 15s
+{% if grafana_loki_url %}
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: {{ grafana_loki_url }}
+    editable: false
+{% endif %}

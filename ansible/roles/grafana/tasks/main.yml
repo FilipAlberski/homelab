@@ -30,6 +30,23 @@
     persistent: true
   when: ansible_facts.selinux.status | default('disabled') == 'enabled'
 
+# The policy has no boolean for Loki, so its port gets a type Grafana may use.
+- name: Install the tool that labels ports
+  ansible.builtin.dnf:
+    name: python3-policycoreutils
+    state: present
+  when: grafana_loki_url | length > 0
+
+- name: Allow Grafana to connect to Loki
+  community.general.seport:
+    ports: "{{ grafana_loki_url | urlsplit('port') }}"
+    proto: tcp
+    setype: http_port_t
+    state: present
+  when:
+    - grafana_loki_url | length > 0
+    - ansible_facts.selinux.status | default('disabled') == 'enabled'
+
 - name: Write grafana.ini
   ansible.builtin.template:
     src: grafana.ini.j2
@@ -64,6 +81,16 @@
     owner: root
     group: grafana
     mode: "0640"
+  notify: Restart Grafana
+
+- name: Copy the log dashboard
+  ansible.builtin.copy:
+    src: logs.json
+    dest: /etc/grafana/dashboards/logs.json
+    owner: root
+    group: grafana
+    mode: "0640"
+  when: grafana_loki_url | length > 0
   notify: Restart Grafana
 
 - name: Start Grafana

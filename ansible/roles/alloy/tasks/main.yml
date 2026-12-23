@@ -1,0 +1,50 @@
+---
+- name: Install Alloy
+  ansible.builtin.dnf:
+    name: "alloy-{{ alloy_version }}"
+    enablerepo: grafana
+    state: present
+  notify: Restart Alloy
+
+- name: Turn off usage reports
+  ansible.builtin.lineinfile:
+    path: /etc/sysconfig/alloy
+    regexp: ^CUSTOM_ARGS=
+    line: CUSTOM_ARGS="--disable-reporting"
+  notify: Restart Alloy
+
+- name: Write the configuration after Alloy accepts it
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: /etc/alloy/config.alloy
+    owner: root
+    group: alloy
+    mode: "0640"
+    validate: /usr/bin/alloy validate %s
+  notify: Restart Alloy
+
+- name: Start Alloy
+  ansible.builtin.systemd_service:
+    name: alloy
+    state: started
+    enabled: true
+
+- name: Apply the configuration before the checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Write a test line to the journal
+  ansible.builtin.command:
+    argv: [logger, --tag, alloy-check, "{{ 999999999999 | random }}"]
+  register: alloy_test_line
+  changed_when: false
+
+- name: Find the test line in Loki
+  ansible.builtin.uri:
+    url: "{{ alloy_loki_url }}/loki/api/v1/query_range?since=10m&query={{ alloy_query | urlencode }}"
+  vars:
+    alloy_query: '{host="{{ inventory_hostname }}"} | identifier="alloy-check" |= "{{ alloy_test_line.cmd | last }}"'
+  register: alloy_found
+  until: alloy_found.json.data.result | default([]) | length > 0
+  retries: 12
+  delay: 5
+  when: not ansible_check_mode

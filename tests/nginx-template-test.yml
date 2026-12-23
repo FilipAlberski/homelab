@@ -99,6 +99,25 @@
           - "'return 301 https://app.example.com$request_uri;' in old_name[0]"
           - "'proxy_pass' not in old_name[0]"
 
+    - name: Check that logs stay out of the journal by default
+      ansible.builtin.assert:
+        that: "'syslog:' not in rendered"
+
+    - name: Send logs to the journal
+      ansible.builtin.set_fact:
+        nginx_log_to_journal: true
+
+    # Query strings, headers and bodies can contain personal data.
+    - name: Check the fields sent to the central logs
+      ansible.builtin.assert:
+        that:
+          - rendered.count('syslog:server=unix:/dev/log') == 2
+          - rendered.count('nohostname journal;') == 1
+          - >-
+            rendered | regex_search('(?s)log_format journal .*?;') | regex_findall('[$]([a-z_]+)') | sort
+            == ['body_bytes_sent', 'host', 'remote_addr', 'request_method', 'request_time',
+                'status', 'upstream_status', 'uri']
+
     - name: Start with no results
       ansible.builtin.set_fact:
         nginx_case_results: []

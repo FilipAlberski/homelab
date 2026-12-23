@@ -36,6 +36,14 @@ vms = {
     disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 40 }]
     tags        = ["monitoring"]
   }
+  logging-01 = {
+    vm_id       = 221
+    host_number = 221
+    cpu_cores   = 2
+    memory_mb   = 2048
+    disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 40 }]
+    tags        = ["logging"]
+  }
   db-01 = {
     vm_id       = 232
     host_number = 232

@@ -8,3 +8,9 @@ admin_users:
 
 # Only the monitoring server may read host metrics.
 node_exporter_clients: "{{ groups['monitoring'] | default([]) | map('extract', hostvars, 'ansible_host') | list }}"
+
+# Empty when the environment has no logging server.
+loki_url: >-
+  {{ 'http://' ~ hostvars[groups['logging'][0]].ansible_host ~ ':3100'
+     if groups['logging'] | default([]) | length > 0 else '' }}
+alloy_loki_url: "{{ loki_url }}"
