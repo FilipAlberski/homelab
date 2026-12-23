@@ -1,92 +1,140 @@
 # homelab
 
-Terraform provisions Rocky Linux VMs on a single Proxmox node. Ansible
-configures the guests and runs DNS checks from the control machine.
+[![check](https://github.com/FilipAlberski/homelab/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/FilipAlberski/homelab/actions/workflows/check.yml)
 
-**Four production VMs** run BIND9, NGINX, Prometheus with Grafana, and
-PostgreSQL, which has no clients yet. VPN
-clients use the BIND9 server for local names. NGINX serves Grafana and one
-service on a hand-managed VM over HTTPS. Next steps are on the
-[roadmap](docs/roadmap.md).
+My home lab on one Proxmox node, kept as code. Terraform creates Rocky Linux
+VMs and Ansible configures everything inside them. I run it at home and learn
+DevOps on it.
 
-## What I verified
+Five VMs managed from this repository run services:
 
-- A second Terraform plan showed no changes after the VM was created.
-- Two consecutive Ansible runs reported `changed=0`.
-- BIND9 returned the expected local A records and NXDOMAIN for a missing
-  name. External lookups also worked after a cache flush.
-- SSH accepted the automation key and rejected direct root login.
-- NGINX returned the test backend for its name, 404 for unknown names, and
-  the backend port was closed from the network. SELinux stayed enforcing.
-- A Let's Encrypt wildcard certificate from the DNS-01 challenge verified
-  without `-k`. Only TLS 1.2 and 1.3 were accepted, HTTP/2 was negotiated, an
-  unknown TLS name was refused, and a renewal dry run reloaded NGINX.
+| VM | Runs | Used for |
+|---|---|---|
+| `dns-01` | BIND9 | Local names for VPN clients |
+| `proxy-01` | NGINX, Certbot | HTTPS for Grafana and one application on an older, hand-managed VM |
+| `monitoring-01` | Prometheus, Alertmanager, blackbox_exporter, Grafana | Metrics, probes, dashboards, alerts to Telegram |
+| `logging-01` | Loki | Logs of every managed VM, sent by Alloy |
+| `db-01` | PostgreSQL | Ready with daily dumps, but no application uses it yet |
+
+Two more VMs, `k8s-cp-01` and `k8s-worker-01`, have only the baseline, metrics
+and logs so far. Kubernetes, AWS and a restore of a whole VM are not done. The
+[roadmap](docs/roadmap.md) shows the status of each step.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  TF[Terraform] -->|API| PVE[Proxmox]
-  PVE -->|Clone cloud-init template| VM[Rocky Linux VM]
-  AN[Ansible] -->|SSH| VM
-  VM --> DNS[BIND9]
-  VM --> PROXY[NGINX]
-  VM --> MON[Prometheus and Grafana]
-  VM --> DB[PostgreSQL]
-  CLIENT[VPN clients] -->|Split DNS| DNS
-  CLIENT -->|HTTP by host name| PROXY
+  subgraph pc[My computer]
+    TF[Terraform]
+    AN[Ansible]
+  end
+  TF -->|Proxmox API| PVE[Proxmox node]
+  PVE -->|clones a template| VMS[VMs]
+  AN -->|SSH| VMS
 ```
 
-See the [host layout](docs/architecture/overview.md) and
+```mermaid
+flowchart LR
+  CLIENT[VPN client] -->|1. asks for a name| DNS[dns-01]
+  CLIENT -->|2. HTTPS| PROXY[proxy-01]
+  PROXY --> GRAFANA[Grafana on monitoring-01]
+  PROXY --> APP[Application on an older VM]
+```
+
+More detail: [layers, monitoring and backups](docs/architecture/overview.md),
 [network](docs/networking/overview.md).
+
+## From a change to a running service
+
+Grafana was added this way in [#5](https://github.com/FilipAlberski/homelab/pull/5).
+The container tests and scans came later, in
+[#9](https://github.com/FilipAlberski/homelab/pull/9).
+
+1. The code goes to a branch and a pull request. GitHub runs the checks below.
+   `main` accepts only pull requests with a green `check` job.
+2. Real addresses stay out of Git. In my private inventory I add one entry for
+   the service:
+
+   ```yaml
+   web_services:
+     - { name: grafana, upstream: "http://192.0.2.220:3000", tls: true, check_path: /api/health }
+   ```
+
+   A small [filter](ansible/playbooks/filter_plugins/web_services.py) turns it
+   into a DNS record, an NGINX site and a probe.
+3. I deploy from my computer, because GitHub has no access to the lab:
+
+   ```sh
+   make site ENV=prod SITE_OPTIONS="--check --diff"
+   make site ENV=prod
+   ```
+
+   [site.yml](ansible/playbooks/site.yml) first compares the inventory with the
+   Terraform state. BIND, NGINX and Prometheus files are checked before they
+   replace the old ones. After the change Ansible queries every DNS record and
+   requests every site.
+4. A second run should report `changed=0`. From then on Prometheus probes the
+   service every 30 seconds. Two minutes of failures send an alert to Telegram.
+
+To go back, remove the entry and run `make site` again. The DNS record, the site
+and the probe disappear. Installed packages stay.
+
+## How it is tested
+
+| When | What | Command |
+|---|---|---|
+| Every pull request | Linters, Terraform tests with a mocked provider, rendered BIND and NGINX templates, unit tests of the alert rules | `make check` |
+| Every pull request | Secrets in the Git history, insecure Terraform and Kubernetes settings | `make secrets-scan`, `make misconfig-scan` |
+| When a role changes | BIND, NGINX, PostgreSQL and Prometheus roles in [Rocky Linux containers](ansible/molecule/README.md) | `make molecule` |
+| Every deployment | The services answer as expected, checked by the roles | `make site` |
+
+What I checked on the running VMs:
+
+- A second Terraform plan showed no changes, and a second Ansible run reported
+  `changed=0`.
+- A name outside the list gets 404 or a refused TLS connection. A forged
+  `X-Forwarded-For` header is replaced before it reaches the backend.
+- A Certbot renewal dry run worked and reloaded NGINX. The first real renewal
+  is still ahead.
+- A test alert reached Telegram.
+- All five VMs send logs. I sent a request with made-up secrets and found
+  none of them in Loki.
+- The first scheduled backup of the database VM and the first scheduled dump
+  finished without errors. I restored a dump of 50,000 made-up rows and the
+  data matched.
 
 ## Repository layout
 
 ```
 terraform/
   modules/proxmox-vm/      one VM cloned from a cloud-init template
-  environments/{lab,prod}/ separate state, VM maps and plans
+  environments/{lab,prod}/ separate state, variables and plans
   environments/aws*/       a Route 53 test zone with GitHub OIDC, not deployed yet
 ansible/
-  inventories/{lab,prod}/  separate example inventories
-  playbooks/site.yml       baseline for every host, BIND9 on dns, NGINX on proxy
-  molecule/                role tests in Rocky Linux containers
-  roles/common/            timezone, chrony, firewalld, security updates, SSH hardening
-  roles/bind/              BIND9 zones and local overrides, checked before every reload
-  roles/nginx/             NGINX routing by host name, unknown names get 404
-  roles/node_exporter/     host metrics, readable only by the monitoring server
-  roles/prometheus/        Prometheus for every managed host, reached over an SSH tunnel
-  roles/alertmanager/      Prometheus alerts sent to Telegram, off by default
-  roles/blackbox_exporter/ probes of every web service and the DNS server
-  roles/loki/              central logs, readable only by managed hosts
-  roles/alloy/             sends the journal and NGINX logs to Loki
-  roles/grafana_repo/      signed package source for Loki and Alloy
-  roles/grafana/           Grafana with a host dashboard, behind NGINX
-  roles/postgresql/        PostgreSQL with one database and user per application
-  roles/certbot/           Let's Encrypt with Cloudflare DNS-01 and automatic renewal
+  inventories/{lab,prod}/  example inventories
+  playbooks/site.yml       which roles run on which hosts
+  roles/                   one role per service, each with a README
+  molecule/                role tests in containers
 kubernetes/                staging manifests for Traefik, Argo CD and one app
-docs/
-  architecture/  networking/  runbooks/  roadmap.md
+tests/                     offline tests and restore scripts
+docs/                      overviews, runbooks and the roadmap
 ```
 
-## Getting started
+## Try it
 
-Use Terraform >= 1.9, Ansible core >= 2.18, ansible-lint, yamllint, TFLint,
-GNU Make, `dig` and promtool or Docker.
-Run `make deps` and `make check` to validate both environments without
-access to Proxmox. Provider and collection downloads may need Internet access.
-`make molecule` runs four scenarios in containers and needs Docker, see
-[role tests](ansible/molecule/README.md). Pull requests are also scanned with
-Gitleaks and Trivy (`make secrets-scan`, `make misconfig-scan`).
+The checks need no Proxmox and no passwords. Install Terraform >= 1.9, Ansible
+core >= 2.18, ansible-lint, yamllint, TFLint, GNU Make, `dig`, and promtool or
+Docker. Then run:
 
-`ENV=lab` is the default. Use `ENV=prod` explicitly for production.
-Each has its own local state, saved plan, variables and Ansible inventory.
-Keep VMIDs and IPs unique across environments. Existing hand-managed VMs
-stay outside both inventories.
+```sh
+make deps
+make check
+```
 
-See [Provision a VM](docs/runbooks/provision-vm.md) for the deployment steps
-and [console access](ansible/roles/common/README.md#console-passwords) for
-optional password management with 1Password.
+`make help` lists the other commands. `ENV=lab` is the default, so production
+always needs `ENV=prod`. To create a real VM, follow
+[Provision a VM](docs/runbooks/provision-vm.md). Other
+[runbooks](docs/runbooks/README.md) cover restores and an incident drill.
 
 ## License
 
