@@ -134,7 +134,7 @@
           - >-
             rendered | regex_search('(?s)log_format journal .*?;') | regex_findall('[$]([a-z_]+)') | sort
             == ['body_bytes_sent', 'host', 'remote_addr', 'request_method', 'request_time',
-                'status', 'upstream_status', 'uri']
+                'status', 'upstream_addr', 'upstream_status', 'uri']
 
     - name: Start with no results
       ansible.builtin.set_fact:

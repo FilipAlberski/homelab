@@ -33,7 +33,7 @@
 | Build a small Kubernetes cluster with kubeadm | Done |
 | Run Envelopr on two workers | Done |
 | Test losing one worker | Planned |
-| Deploy one application to staging with Argo CD, by image digest | Planned |
+| Deploy one application to staging with Argo CD, by image digest | Done, a new version not tried yet |
 | Test a small AWS setup | Code ready, not deployed |
 | Try SOPS, image signing and admission policies | Planned |
 
