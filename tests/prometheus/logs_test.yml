@@ -1,0 +1,54 @@
+---
+rule_files:
+  - ../../ansible/roles/prometheus/files/rules/logs.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: one host stopped sending logs
+    interval: 1m
+    input_series:
+      - { series: 'up{job="loki", instance="logging-01"}', values: "1x30" }
+      - { series: 'probe_success{job="blackbox-logs", instance="db-01"}', values: "1x4 0x26" }
+      - { series: 'probe_success{job="blackbox-logs", instance="dns-01"}', values: "1x30" }
+    alert_rule_test:
+      - { eval_time: 19m, alertname: LogsMissing, exp_alerts: [] }
+      - eval_time: 20m
+        alertname: LogsMissing
+        exp_alerts:
+          - exp_labels: { severity: warning, job: blackbox-logs, instance: db-01 }
+            exp_annotations:
+              description: 'Loki got no logs from db-01 for over 2 hours. Check there: journalctl -u alloy'
+
+  # TargetDown reports it once instead of LogsMissing for every host.
+  - name: Loki does not answer
+    interval: 1m
+    input_series:
+      - { series: 'up{job="loki", instance="logging-01"}', values: "0x30" }
+      - { series: 'probe_success{job="blackbox-logs", instance="db-01"}', values: "0x30" }
+      - { series: 'probe_success{job="blackbox-logs", instance="dns-01"}', values: "0x30" }
+    alert_rule_test:
+      - { eval_time: 30m, alertname: LogsMissing, exp_alerts: [] }
+
+  - name: services stopped cleanly, failed or gone with their host
+    interval: 1m
+    input_series:
+      - { series: 'node_systemd_unit_state{instance="logging-01", name="loki.service", state="active", type="simple"}', values: "1x4 0x20" }
+      - { series: 'node_systemd_unit_state{instance="logging-01", name="loki.service", state="failed", type="simple"}', values: "0x24" }
+      - { series: 'node_systemd_unit_state{instance="logging-01", name="alloy.service", state="active", type="simple"}', values: "1x24" }
+      - { series: 'node_systemd_unit_state{instance="dns-01", name="alloy.service", state="active", type="simple"}', values: "1x4 0x20" }
+      - { series: 'node_systemd_unit_state{instance="dns-01", name="alloy.service", state="failed", type="simple"}', values: "0x4 1x20" }
+      # HostDown reports a dead host.
+      - { series: 'node_systemd_unit_state{instance="db-01", name="alloy.service", state="active", type="simple"}', values: "1x4 stale" }
+      - { series: 'node_systemd_unit_state{instance="db-01", name="sshd.service", state="active", type="notify"}', values: "0x24" }
+    alert_rule_test:
+      - { eval_time: 9m, alertname: LogServiceStopped, exp_alerts: [] }
+      - eval_time: 10m
+        alertname: LogServiceStopped
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: logging-01, name: loki.service, state: active, type: simple }
+            exp_annotations:
+              description: 'loki.service does not run on logging-01. Check: systemctl status loki.service'
+          - exp_labels: { severity: warning, instance: dns-01, name: alloy.service, state: active, type: simple }
+            exp_annotations:
+              description: 'alloy.service does not run on dns-01. Check: systemctl status alloy.service'

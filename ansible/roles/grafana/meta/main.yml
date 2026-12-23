@@ -2,7 +2,7 @@
 galaxy_info:
   role_name: grafana
   author: homelab
-  description: Grafana with a Prometheus data source and a host dashboard
+  description: Grafana with a Prometheus data source and dashboards
   license: MIT
   min_ansible_version: "2.18"
   platforms:

@@ -8,6 +8,22 @@ modules:
     http:
       valid_status_codes: {{ blackbox_exporter_http_codes | to_json }}
       follow_redirects: false
+
+  # Sites outside this proxy, by their public name. Only a 2xx answer over HTTPS
+  # counts, because a hosting or CDN error page can come with 403 or a redirect.
+  external:
+    prober: http
+    http:
+      fail_if_not_ssl: true
+      follow_redirects: false
+      # The VMs use only IPv4, and there is no fallback when a name has both.
+      preferred_ip_protocol: ip4
+
+  # A query to Loki. Without any line the result is an empty list.
+  logs:
+    prober: http
+    http:
+      fail_if_body_not_matches_regexp: ['"result":\[\{']
 {% if blackbox_exporter_dns_name %}
 
   dns:

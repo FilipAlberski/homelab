@@ -3,6 +3,38 @@ route:
   receiver: telegram
   group_by: [alertname]
   repeat_interval: {{ alertmanager_repeat_interval }}
+  routes:
+    # A group waits 5 minutes before it reports one more alert. HostDown mutes
+    # other alerts, so each host has its own group and is reported at once.
+    - matchers: [alertname="HostDown"]
+      group_by: [alertname, instance]
+    # Not urgent, so it is repeated less often.
+    - matchers: [alertname="RebootRequired"]
+      repeat_interval: 3d
+
+# One dead VM sends one message instead of one for each thing that ran on it.
+inhibit_rules:
+  - source_matchers: [alertname="HostDown"]
+    target_matchers: [alertname!="HostDown"]
+    equal: [instance]
+{% if alertmanager_proxy_hosts %}
+  - source_matchers:
+      - alertname="HostDown"
+      - instance=~"{{ alertmanager_proxy_hosts | join('|') }}"
+    target_matchers:
+      - alertname=~"Service(Down|Unstable|Slow)"
+      - site!="external"
+{% endif %}
+  # A stopped Loki or Alloy also stops the answers or the logs.
+  - source_matchers: [alertname="LogServiceStopped"]
+    target_matchers: [alertname=~"TargetDown|LogsMissing"]
+    equal: [instance]
+  # The dump has its own alert with a better description.
+  - source_matchers: [alertname="PostgresqlDumpFailed"]
+    target_matchers:
+      - alertname="SystemdUnitFailed"
+      - name="postgresql-dump.service"
+    equal: [instance]
 
 receivers:
   - name: telegram

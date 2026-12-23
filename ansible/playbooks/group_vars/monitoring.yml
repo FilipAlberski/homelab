@@ -7,19 +7,21 @@ prometheus_node_targets: >-
   {%- endfor -%}
   {{ targets }}
 
-# Alertmanager runs next to Prometheus.
+# Alertmanager runs next to Prometheus. A dead proxy takes every service with it.
 prometheus_alertmanagers: "{{ [alertmanager_listen_address | default('127.0.0.1:9093')] if alertmanager_enabled | default(false) else [] }}"
+alertmanager_proxy_hosts: "{{ groups['proxy'] | default([]) }}"
 
 # Grafana is reached only through the proxy, under its web_services name.
 grafana_root_url: "https://grafana.{{ web_services_domain | default(bind_zone) }}/"
 grafana_clients: "{{ groups['proxy'] | default([]) | map('extract', hostvars, 'ansible_host') | list }}"
 grafana_loki_url: "{{ loki_url }}"
 
-# Probes: each entry in web_services through the proxy, and one local name
-# from every DNS server. Off until blackbox_exporter_enabled is true. Other
+# Probes: each entry in web_services through the proxy, each entry in
+# blackbox_external_sites by its public name, and one local name from every DNS
+# server. Off until blackbox_exporter_enabled is true. Other
 # targets go to monitoring_scrape_configs in the inventory.
-prometheus_extra_scrape_configs: "{{ blackbox_scrape_configs + monitoring_scrape_configs | default([]) }}"
-blackbox_scrape_configs: "{{ blackbox_probe_jobs if blackbox_exporter_enabled | default(false) else [] }}"
+prometheus_extra_scrape_configs: "{{ blackbox_scrape_configs + loki_scrape_configs + monitoring_scrape_configs | default([]) }}"
+blackbox_scrape_configs: "{{ blackbox_probe_jobs + blackbox_log_jobs if blackbox_exporter_enabled | default(false) else [] }}"
 blackbox_exporter_dns_name: "proxy.{{ bind_zone }}"
 blackbox_exporter_dns_answer: "{{ bind_proxy_address }}"
 blackbox_exporter_listen_address: 127.0.0.1:9115
@@ -31,7 +33,9 @@ blackbox_probe_jobs:
     static_configs: >-
       {{ web_services | default([])
          | web_service_probes(web_services_domain | default(bind_zone), bind_proxy_address,
-                              blackbox_exporter_listen_address) }}
+                              blackbox_exporter_listen_address)
+         + blackbox_external_sites | default([])
+         | external_site_probes(blackbox_exporter_listen_address) }}
   - job_name: blackbox-dns
     metrics_path: /probe
     params: {module: [dns]}
@@ -42,5 +46,32 @@ blackbox_probe_jobs:
       {%- set _ = targets.append({
             'targets': [blackbox_exporter_listen_address],
             'labels': {'instance': host, '__param_target': hostvars[host].ansible_host ~ ':53'}}) -%}
+      {%- endfor -%}
+      {{ targets }}
+
+# With a logging server: Loki itself, and a query for new lines from each host.
+loki_scrape_configs: "{{ loki_jobs if groups['logging'] | default([]) | length > 0 else [] }}"
+loki_jobs:
+  - job_name: loki
+    static_configs:
+      - targets: ["{{ loki_url | urlsplit('netloc') }}"]
+        labels: {instance: "{{ (groups['logging'] | default(['']))[0] }}"}
+    # Loki has thousands of series. up is always kept.
+    metric_relabel_configs:
+      - {source_labels: [__name__], regex: loki_distributor_lines_received_total, action: keep}
+blackbox_log_jobs: "{{ blackbox_log_probe_jobs if groups['logging'] | default([]) | length > 0 else [] }}"
+blackbox_log_probe_jobs:
+  - job_name: blackbox-logs
+    metrics_path: /probe
+    params: {module: [logs]}
+    scrape_interval: 1m
+    static_configs: >-
+      {%- set targets = [] -%}
+      {%- for host in groups['all'] | sort -%}
+      {%- set query = 'sum(count_over_time({host="' ~ host ~ '"}[2h]))' -%}
+      {%- set _ = targets.append({
+            'targets': [blackbox_exporter_listen_address],
+            'labels': {'instance': host,
+                       '__param_target': loki_url ~ '/loki/api/v1/query?query=' ~ query | urlencode}}) -%}
       {%- endfor -%}
       {{ targets }}

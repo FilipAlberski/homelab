@@ -1,0 +1,6 @@
+[Unit]
+Description=Check whether a newer kernel waits for a reboot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kernel-reboot-check

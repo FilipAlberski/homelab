@@ -65,10 +65,42 @@ def web_service_probes(services, domain, proxy_address, exporter):
     return probes
 
 
+def external_site_probes(sites, exporter):
+    """Prometheus static_configs for sites that are not behind this proxy.
+
+    They are probed like a visitor sees them: public DNS name over HTTPS.
+    """
+    probes = []
+    for site in sites:
+        name = str(site.get("name") or "")
+        path = site.get("check_path", "/")
+        if "." not in name or "/" in name or not path.startswith("/"):
+            raise AnsibleFilterError(
+                f"blackbox_external_sites: use a name like shop.example.com "
+                f"and a check_path that starts with /: {site}"
+            )
+        probes.append(
+            {
+                "targets": [exporter],
+                "labels": {
+                    "instance": name,
+                    "site": "external",
+                    "__param_module": "external",
+                    "__param_target": f"https://{name}{path}",
+                },
+            }
+        )
+    names = [probe["labels"]["instance"] for probe in probes]
+    if len(names) != len(set(names)):
+        raise AnsibleFilterError("blackbox_external_sites: names must be unique")
+    return probes
+
+
 class FilterModule:
     def filters(self):
         return {
             "web_service_records": web_service_records,
             "web_service_sites": web_service_sites,
             "web_service_probes": web_service_probes,
+            "external_site_probes": external_site_probes,
         }

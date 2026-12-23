@@ -45,6 +45,9 @@ all:
             # alertmanager_telegram_chat_id: 123456789
             # Probe web_services and the DNS server, see roles/blackbox_exporter/README.md
             blackbox_exporter_enabled: false
+            # Sites that are not behind this proxy, probed by their public HTTPS name
+            # blackbox_external_sites:
+            #   - { name: shop.example.com, check_path: /api/health }
             # monitoring_scrape_configs:
             #   # Needs postgresql_metrics_enabled. The alerts use these job names.
             #   - job_name: postgresql

@@ -8,6 +8,9 @@ Each run reads the metrics on the host and checks that the controller cannot
 reach the port. The last play in `site.yml` checks that Prometheus sees the
 host as `up`.
 
+A timer checks every hour whether a newer kernel is installed than the running
+one, and writes `homelab_reboot_required`. The `RebootRequired` alert uses it.
+
 Other programs can publish metrics as `*.prom` files. Add their directories to
 `node_exporter_textfile_dirs`, readable by the `prometheus` user.
 

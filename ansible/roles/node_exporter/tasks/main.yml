@@ -18,6 +18,32 @@
     mode: "0644"
   notify: Restart node_exporter
 
+- name: Install the check for a newer kernel
+  ansible.builtin.copy:
+    src: kernel-reboot-check.sh
+    dest: /usr/local/sbin/kernel-reboot-check
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the units of the kernel check
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [kernel-reboot-check.service, kernel-reboot-check.timer]
+  register: node_exporter_kernel_units
+
+- name: Start the timer of the kernel check
+  ansible.builtin.systemd_service:
+    name: kernel-reboot-check.timer
+    state: "{{ 'restarted' if node_exporter_kernel_units is changed else 'started' }}"
+    enabled: true
+    daemon_reload: true
+  when: not ansible_check_mode
+
 - name: Start node_exporter
   ansible.builtin.systemd_service:
     name: prometheus-node-exporter
