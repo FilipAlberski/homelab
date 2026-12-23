@@ -1,0 +1,74 @@
+---
+- name: Give the test user a password
+  hosts: server
+  tasks:
+    # Replaces make db-secret, which needs 1Password.
+    - name: Set the password
+      community.postgresql.postgresql_user:
+        name: app
+        password: molecule-test-only
+        login_db: postgres
+      become: true
+      become_user: postgres
+
+    - name: Read the server certificate
+      ansible.builtin.slurp:
+        src: /var/lib/pgsql/tls/server.crt
+      register: server_cert
+
+- name: Connect from the allowed client
+  hosts: client
+  gather_facts: false
+  vars:
+    server: "{{ groups['server'][0] }}"
+  tasks:
+    - name: Install psql
+      ansible.builtin.dnf:
+        name: postgresql18
+        state: present
+
+    - name: Copy the server certificate
+      ansible.builtin.copy:
+        content: "{{ hostvars[server].server_cert.content | b64decode }}"
+        dest: /root/server.crt
+        mode: "0644"
+
+    - name: Try to log in
+      ansible.builtin.command:
+        argv:
+          - psql
+          - "host={{ hostvars[server].ansible_host }} user=app dbname={{ item.db }} sslmode={{ item.sslmode }} sslrootcert=/root/server.crt connect_timeout=5"
+          - --no-psqlrc
+          - --tuples-only
+          - --no-align
+          - --command
+          - SELECT system_user, ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()
+      environment:
+        PGPASSWORD: "{{ item.password | default('molecule-test-only') }}"
+      register: login
+      changed_when: false
+      failed_when: item.expect not in login.stdout ~ login.stderr
+      loop:
+        - { why: SCRAM over verified TLS, db: app, sslmode: verify-full, expect: "scram-sha-256:app|t" }
+        - { why: wrong password, db: app, sslmode: verify-full, password: wrong, expect: password authentication failed }
+        - { why: no TLS, db: app, sslmode: disable, expect: no pg_hba.conf entry }
+        - { why: database of another application, db: other, sslmode: verify-full, expect: no pg_hba.conf entry }
+        - { why: administration database, db: postgres, sslmode: verify-full, expect: no pg_hba.conf entry }
+      loop_control:
+        label: "{{ item.why }}"
+
+- name: Run the daily dump
+  hosts: server
+  gather_facts: false
+  tasks:
+    - name: Start the dump service
+      ansible.builtin.systemd_service:
+        name: postgresql-dump
+        state: started
+
+    - name: Find the dumps
+      ansible.builtin.find:
+        paths: /var/lib/pgsql/backups
+        patterns: ["app-*.dump", "other-*.dump", "roles-*.sql"]
+      register: dumps
+      failed_when: dumps.matched != 3

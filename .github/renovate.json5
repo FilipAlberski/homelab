@@ -1,0 +1,49 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "schedule:monthly",
+  ],
+  timezone: "Europe/Warsaw",
+  automerge: false,
+  // Wait a week, so a broken or hijacked release has time to be withdrawn.
+  minimumReleaseAge: "7 days",
+  packageRules: [
+    {
+      matchPackageNames: ["*"],
+      groupName: "monthly updates",
+    },
+    {
+      // Renovate cannot update TERRAFORM_SHA256: HashiCorp does not publish the zip on GitHub.
+      // The PR fails the checksum test until you copy the linux_amd64 line from
+      // https://releases.hashicorp.com/terraform/VERSION/terraform_VERSION_SHA256SUMS
+      matchDepNames: ["hashicorp/terraform"],
+      groupName: "terraform cli",
+    },
+  ],
+  customManagers: [
+    {
+      // Version and checksum are updated together from the release's checksum file.
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/.+\\.yml$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>github-release-attachments) depName=(?<depName>\\S+)\\s+\\w+_VERSION: \"(?<currentValue>[^\"]+)\"\\s+\\w+_SHA256: (?<currentDigest>[a-f0-9]{64})",
+      ],
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/.+\\.yml$/"],
+      matchStrings: ["TERRAFORM_VERSION: \"(?<currentValue>[^\"]+)\""],
+      depNameTemplate: "hashicorp/terraform",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/.+\\.yml$/"],
+      matchStrings: ["\\s(?<depName>[a-z][a-z0-9-]+)==(?<currentValue>[0-9][0-9.]+)"],
+      datasourceTemplate: "pypi",
+    },
+  ],
+}

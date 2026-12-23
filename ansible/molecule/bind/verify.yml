@@ -1,0 +1,75 @@
+---
+- name: Query the server from another machine
+  hosts: client
+  gather_facts: false
+  tasks:
+    - name: Install dig
+      ansible.builtin.dnf:
+        name: bind-utils
+        state: present
+
+    - name: Look up local, missing and public names
+      ansible.builtin.command:
+        argv: [dig, "@{{ hostvars[groups['server'][0]].ansible_host }}", +tries=2, +time=5, "{{ item.name }}.", A]
+      register: dig
+      changed_when: false
+      failed_when: >-
+        dig.rc != 0 or 'status: ' ~ item.status not in dig.stdout
+        or (item.value is defined and item.value not in dig.stdout)
+      loop:
+        - { name: app.lab.example, status: NOERROR, value: 10.20.0.20 }
+        - { name: missing.lab.example, status: NXDOMAIN }
+        # Overridden by the policy zone.
+        - { name: app.rockylinux.org, status: NOERROR, value: 10.20.0.20 }
+        # rpz: false keeps this name local, so the public answer comes through.
+        - { name: test.rockylinux.org, status: NXDOMAIN }
+        - { name: rockylinux.org, status: NOERROR }
+      loop_control:
+        label: "{{ item.name }} {{ item.status }}"
+
+- name: Try to deploy a broken zone
+  hosts: server
+  tasks:
+    - name: Remember the working zone
+      ansible.builtin.stat:
+        path: /var/named/lab.example.zone
+      register: zone_before
+
+    - name: Deploy an address that only named-checkzone rejects
+      block:
+        - name: Run the role with the broken record
+          ansible.builtin.include_role:
+            name: bind
+          vars:
+            bind_records:
+              - { name: app, type: A, value: 10.20.0.999 }
+        - name: Fail if the role accepted it
+          ansible.builtin.set_fact:
+            broken_zone_accepted: true
+      rescue:
+        - name: Require the zone check to be what stopped the role
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Write the zone files'
+
+    - name: Read the zone again
+      ansible.builtin.stat:
+        path: /var/named/lab.example.zone
+      register: zone_after
+
+    # A reload proves that the files on disk still work.
+    - name: Reload named
+      ansible.builtin.systemd_service:
+        name: named
+        state: reloaded
+
+    - name: Query the old record
+      ansible.builtin.command: dig @127.0.0.1 +short app.lab.example. A
+      register: old_record
+      changed_when: false
+
+    - name: Require the old zone to keep answering
+      ansible.builtin.assert:
+        that:
+          - broken_zone_accepted is not defined
+          - zone_after.stat.checksum == zone_before.stat.checksum
+          - old_record.stdout == '10.20.0.20'

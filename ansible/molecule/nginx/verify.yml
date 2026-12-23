@@ -1,0 +1,79 @@
+---
+- name: Send requests from another machine
+  hosts: client
+  vars:
+    server_url: "http://{{ hostvars[groups['server'][0]].ansible_host }}"
+  tasks:
+    - name: Request a known name
+      ansible.builtin.uri:
+        url: "{{ server_url }}/"
+        headers: { Host: app.lab.example }
+        return_content: true
+      register: known
+      failed_when: "'homelab test backend' not in known.content"
+
+    - name: Request an unknown name
+      ansible.builtin.uri:
+        url: "{{ server_url }}/"
+        headers: { Host: unknown.lab.example }
+        status_code: 404
+
+    - name: Send a forged client address
+      ansible.builtin.uri:
+        url: "{{ server_url }}/headers"
+        headers:
+          Host: app.lab.example
+          X-Forwarded-For: 203.0.113.9
+        return_content: true
+      register: forged
+
+    - name: Require the real address of this machine instead
+      ansible.builtin.assert:
+        that: forged.content is search('xff=' ~ (ansible_host | regex_escape) ~ ' ')
+        fail_msg: "The backend saw: {{ forged.content }}"
+
+- name: Try to deploy a broken site
+  hosts: server
+  tasks:
+    - name: Remember the working configuration
+      ansible.builtin.stat:
+        path: /etc/nginx/nginx.conf
+      register: conf_before
+
+    - name: Deploy a port that only nginx -t rejects
+      block:
+        - name: Run the role with the broken site
+          ansible.builtin.include_role:
+            name: nginx
+          vars:
+            nginx_sites:
+              - { name: app.lab.example, upstream: "http://127.0.0.1:99999" }
+        - name: Fail if the role accepted it
+          ansible.builtin.set_fact:
+            broken_site_accepted: true
+      rescue:
+        - name: Require nginx -t to be what stopped the role
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Write nginx.conf after nginx -t accepts it'
+
+    - name: Read the configuration again
+      ansible.builtin.stat:
+        path: /etc/nginx/nginx.conf
+      register: conf_after
+
+    # A reload proves that the file on disk still works.
+    - name: Reload NGINX
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+
+    - name: Request the old site
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        headers: { Host: app.lab.example }
+
+    - name: Require the old configuration to stay
+      ansible.builtin.assert:
+        that:
+          - broken_site_accepted is not defined
+          - conf_after.stat.checksum == conf_before.stat.checksum

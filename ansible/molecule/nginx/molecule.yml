@@ -1,0 +1,13 @@
+---
+provisioner:
+  env:
+    # curl on the controller trusts the test certificate from prepare.yml.
+    CURL_CA_BUNDLE: ${MOLECULE_EPHEMERAL_DIRECTORY}/ca.crt
+  inventory:
+    group_vars:
+      server:
+        nginx_tls_cert_name: lab.example
+        nginx_sites:
+          - { name: app.lab.example, upstream: "http://127.0.0.1:8008" }
+          - { name: secure.lab.example, upstream: "http://127.0.0.1:8008", tls: true }
+          - { name: old.lab.example, redirect: "https://secure.lab.example" }

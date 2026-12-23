@@ -1,0 +1,14 @@
+---
+provisioner:
+  inventory:
+    group_vars:
+      server:
+        postgresql_shared_buffers: 128MB
+        # No postgresql_data_device: the data stays on the root filesystem.
+        postgresql_databases:
+          - name: app
+            clients: ["{{ hostvars[groups['client'][0]].ansible_host }}"]
+            password_ref: op://test/app/password   # not read by the tests
+          - name: other
+            clients: []
+            password_ref: op://test/other/password

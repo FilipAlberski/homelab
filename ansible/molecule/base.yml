@@ -1,0 +1,51 @@
+---
+# Shared by every scenario. A scenario adds only its variables, converge.yml
+# and verify.yml.
+dependency:
+  enabled: false   # make deps installs the collections
+
+driver:
+  name: docker
+
+platforms:
+  - &container
+    name: molecule-${MOLECULE_SCENARIO_NAME}
+    groups: [containers, server]
+    image: homelab-rocky10
+    dockerfile: ../Dockerfile
+    override_command: false
+    # systemd and firewalld need it. The container has its own network and cgroups.
+    privileged: true
+    cgroupns_mode: private
+    tmpfs: [/run, /tmp]
+    networks:
+      - name: molecule-${MOLECULE_SCENARIO_NAME}
+    memory: 768m
+  # A second machine, to test what the server allows from the network.
+  - <<: *container
+    name: molecule-${MOLECULE_SCENARIO_NAME}-client
+    groups: [containers, client]
+    memory: 256m
+
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_PIPELINING: "true"
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/roles
+    ANSIBLE_COLLECTIONS_PATH: ${MOLECULE_PROJECT_DIRECTORY}/collections
+  inventory:
+    # The roles expect the IP in ansible_host, the Docker connection a name.
+    group_vars:
+      containers:
+        ansible_host: "{{ lookup('ansible.builtin.pipe', 'docker exec ' ~ inventory_hostname ~ ' hostname -i') }}"
+    host_vars:
+      molecule-${MOLECULE_SCENARIO_NAME}:
+        ansible_docker_host: molecule-${MOLECULE_SCENARIO_NAME}
+      molecule-${MOLECULE_SCENARIO_NAME}-client:
+        ansible_docker_host: molecule-${MOLECULE_SCENARIO_NAME}-client
+
+verifier:
+  name: ansible
+
+scenario:
+  test_sequence: [destroy, syntax, create, prepare, converge, idempotence, verify, destroy]

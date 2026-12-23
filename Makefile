@@ -29,12 +29,12 @@ help: ## Show this help
 # --- Checks that need no infrastructure access --------------------------------
 
 .PHONY: check
-check: fmt-check lint ansible-syntax workflow-test dns-compare-test bind-rpz-test nginx-test web-services-test acme-secret-test tf-validate ## Check both environments without contacting Proxmox
+check: fmt-check lint ansible-syntax workflow-test dns-compare-test restore-vm-test bind-rpz-test nginx-test web-services-test acme-secret-test tf-validate tf-test ## Check both environments without contacting Proxmox
 
 .PHONY: lint
 lint: ## Lint YAML, Ansible and Terraform files
 	yamllint --strict .
-	cd $(ANSIBLE_DIR) && ansible-lint playbooks/site.yml roles ../tests/*-test.yml
+	cd $(ANSIBLE_DIR) && ansible-lint playbooks/site.yml roles molecule ../tests/*-test.yml
 	tflint --chdir=terraform --recursive --config=$(CURDIR)/.tflint.hcl
 
 .PHONY: workflow-test
@@ -44,6 +44,10 @@ workflow-test: ## Test plan guards and token handling with local stand-ins
 .PHONY: dns-compare-test
 dns-compare-test: ## Test the resolver comparison script with a fake dig
 	bash tests/compare-dns-test.sh
+
+.PHONY: restore-vm-test
+restore-vm-test: ## Test the VM restore script with fake Proxmox commands
+	bash tests/restore-vm-test.sh
 
 .PHONY: bind-rpz-test
 bind-rpz-test: ## Render the bind templates and check which names reach the policy zone
@@ -60,6 +64,16 @@ web-services-test: ## Check that one service entry creates its DNS record and NG
 .PHONY: acme-secret-test
 acme-secret-test: ## Check that make acme-secret only copies the token
 	bash tests/acme-secret-tags-test.sh
+
+.PHONY: secrets-scan
+secrets-scan: ## Look for secrets in every commit of the current branch (needs gitleaks)
+	gitleaks git --no-banner --redact --verbose --log-opts="--diff-merges=first-parent HEAD" .
+
+# Uses the checks built into the pinned Trivy version, so results change only with an upgrade.
+.PHONY: misconfig-scan
+misconfig-scan: ## Look for insecure Terraform and Kubernetes settings (needs trivy)
+	trivy config --skip-check-update --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml \
+	  --skip-dirs '**/.terraform' --skip-dirs ansible/collections .
 
 .PHONY: fmt
 fmt: ## Format Terraform files
@@ -82,6 +96,23 @@ tf-validate: ## Validate every Terraform environment in an isolated copy (no bac
 	  terraform -chdir="$$env" validate -no-color; \
 	done
 
+.PHONY: tf-test
+tf-test: ## Run the Terraform tests in an isolated copy with a mocked provider (no tfvars, no state)
+	@set -e; tmp="$$(mktemp -d)"; mkdir "$$tmp/plugins"; export TF_PLUGIN_CACHE_DIR="$$tmp/plugins"; \
+	for src in terraform/modules/*/*.tf terraform/environments/*/*.tf terraform/environments/*/.terraform.lock.hcl \
+	  terraform/*/*/tests/*.tftest.hcl; do \
+	  mkdir -p "$$tmp/$$(dirname "$$src")"; \
+	  cp "$$src" "$$tmp/$$src"; \
+	done; \
+	for module in "$$tmp"/terraform/modules/*/; do \
+	  cp terraform/environments/prod/.terraform.lock.hcl "$$module"; \
+	done; \
+	for dir in "$$tmp"/terraform/modules/*/ "$$tmp"/terraform/environments/*/; do \
+	  echo "test $${dir#$$tmp/}"; \
+	  terraform -chdir="$$dir" init -backend=false -lockfile=readonly -input=false -no-color >/dev/null; \
+	  terraform -chdir="$$dir" test -no-color; \
+	done
+
 .PHONY: ansible-syntax
 ansible-syntax: ## Syntax-check every playbook against the example inventory
 	@set -e; cd $(ANSIBLE_DIR); for inventory in inventories/*/hosts.example.yml; do \
@@ -89,6 +120,13 @@ ansible-syntax: ## Syntax-check every playbook against the example inventory
 	    ansible-playbook -i "$$inventory" "$$pb" --syntax-check; \
 	  done; \
 	done
+
+# --- Role tests in containers (needs Docker and Internet access) ---------------
+
+.PHONY: molecule
+molecule: ## Run the roles in Rocky Linux containers, one with SCENARIO=bind or all
+	@command -v molecule >/dev/null || { echo "Run: pip install -r ansible/molecule/requirements.txt"; exit 1; }
+	cd $(ANSIBLE_DIR) && molecule --base-config molecule/base.yml test $(if $(SCENARIO),--scenario-name $(SCENARIO),--all)
 
 # --- Terraform workflow (needs PROXMOX_VE_* in the environment) ----------------
 

@@ -49,6 +49,7 @@ terraform/
 ansible/
   inventories/{lab,prod}/  separate example inventories
   playbooks/site.yml       baseline for every host, BIND9 on dns, NGINX on proxy
+  molecule/                role tests in Rocky Linux containers
   roles/common/            timezone, chrony, firewalld, security updates, SSH hardening
   roles/bind/              BIND9 zones and local overrides, checked before every reload
   roles/nginx/             NGINX routing by host name, unknown names get 404
@@ -67,6 +68,9 @@ Use Terraform >= 1.9, Ansible core >= 2.18, ansible-lint, yamllint, TFLint,
 GNU Make and `dig`.
 Run `make deps` and `make check` to validate both environments without
 access to Proxmox. Provider and collection downloads may need Internet access.
+`make molecule` runs four scenarios in containers and needs Docker, see
+[role tests](ansible/molecule/README.md). Pull requests are also scanned with
+Gitleaks and Trivy (`make secrets-scan`, `make misconfig-scan`).
 
 `ENV=lab` is the default. Use `ENV=prod` explicitly for production.
 Each has its own local state, saved plan, variables and Ansible inventory.

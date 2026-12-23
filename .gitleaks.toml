@@ -1,0 +1,9 @@
+# The default rules miss Proxmox API tokens, because of the @ and ! in the token ID.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "proxmox-api-token"
+description = "Proxmox VE API token (user@realm!tokenid=secret)"
+regex = '''[\w.-]+@[\w.-]+![\w.-]+=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})'''
+keywords = ["!"]

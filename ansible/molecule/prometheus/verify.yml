@@ -1,0 +1,57 @@
+---
+- name: Check that Prometheus scrapes both machines
+  hosts: containers
+  gather_facts: false
+  tasks:
+    - name: Check the state of this host in Prometheus
+      ansible.builtin.include_role:
+        name: prometheus
+        tasks_from: verify
+
+- name: Try to deploy a broken configuration
+  hosts: server
+  tasks:
+    - name: Remember the working configuration
+      ansible.builtin.stat:
+        path: /etc/prometheus/prometheus.yml
+      register: conf_before
+
+    - name: Deploy an interval that only promtool rejects
+      block:
+        - name: Run the role with the broken interval
+          ansible.builtin.include_role:
+            name: prometheus
+          vars:
+            prometheus_scrape_interval: often
+        - name: Fail if the role accepted it
+          ansible.builtin.set_fact:
+            broken_config_accepted: true
+      rescue:
+        - name: Require promtool to be what stopped the role
+          ansible.builtin.assert:
+            that: ansible_failed_task.name == 'Write prometheus.yml after promtool accepts it'
+
+    - name: Read the configuration again
+      ansible.builtin.stat:
+        path: /etc/prometheus/prometheus.yml
+      register: conf_after
+
+    # A restart proves that the file on disk still works.
+    - name: Restart Prometheus
+      ansible.builtin.systemd_service:
+        name: prometheus
+        state: restarted
+
+    - name: Wait until Prometheus is ready
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9090/-/ready
+      register: ready
+      until: ready.status == 200
+      retries: 15
+      delay: 2
+
+    - name: Require the old configuration to stay
+      ansible.builtin.assert:
+        that:
+          - broken_config_accepted is not defined
+          - conf_after.stat.checksum == conf_before.stat.checksum

@@ -1,0 +1,26 @@
+---
+# Stands in for the certbot role.
+- name: Create a self-signed certificate
+  hosts: server
+  vars:
+    cert_dir: /etc/letsencrypt/live/lab.example
+  tasks:
+    - name: Create the certificate directory
+      ansible.builtin.file:
+        path: "{{ cert_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Create the certificate
+      ansible.builtin.command: >-
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -noenc -days 2
+        -subj /CN=lab.example -addext "subjectAltName=DNS:*.lab.example"
+        -keyout {{ cert_dir }}/privkey.pem -out {{ cert_dir }}/fullchain.pem
+      args:
+        creates: "{{ cert_dir }}/fullchain.pem"
+
+    - name: Copy the certificate to the controller
+      ansible.builtin.fetch:
+        src: "{{ cert_dir }}/fullchain.pem"
+        dest: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/ca.crt"
+        flat: true
