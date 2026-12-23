@@ -33,6 +33,31 @@ and keeps 14 days. Copies on the same VM do not replace the backup of the whole
 VM. Run a dump now with `sudo systemctl start postgresql-dump`. To test one or to
 rebuild the server, see [Restore PostgreSQL](../../../docs/runbooks/restore-postgresql.md).
 
+## Metrics
+
+`postgresql_metrics_enabled: true` publishes two sets of metrics for
+Prometheus. Set it for the `database` group:
+
+- After every dump, `postgresql-dump-metrics` writes the result, time and size
+  of the newest good dumps. `node_exporter` reads the file. A failed dump keeps
+  the old times.
+- `postgres_exporter` listens on port 9187. Only the monitoring server can reach
+  it. It logs in through the local socket without a password and can read
+  statistics, but not the tables of the applications.
+
+Then add the `postgresql` job to `monitoring_scrape_configs`, as in the
+example inventory. The metrics of the dump appear after the first run:
+
+```sh
+sudo systemctl start postgresql-dump
+curl -s http://127.0.0.1:9100/metrics | grep ^postgresql_dump
+curl -s http://127.0.0.1:9187/metrics | grep ^pg_up
+```
+
+The alerts are in `roles/prometheus/files/rules/database-backup.yml`.
+Setting the variable back to `false` does not stop the exporter or remove its
+firewall rule.
+
 ## Administration
 
 

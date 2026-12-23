@@ -1,0 +1,88 @@
+---
+- name: Require a Telegram chat ID
+  ansible.builtin.assert:
+    that: alertmanager_telegram_chat_id | string is match('^-?[1-9][0-9]*$')
+    fail_msg: Set alertmanager_telegram_chat_id in the private inventory.
+
+- name: Enable EPEL
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+
+- name: Install Alertmanager
+  ansible.builtin.dnf:
+    name: alertmanager
+    state: present
+
+- name: Sync the bot token only on explicit request
+  ansible.builtin.import_tasks: secret.yml
+  tags: [never, alertmanager_secret]
+
+- name: Read the token file state
+  ansible.builtin.stat:
+    path: "{{ alertmanager_telegram_token_file }}"
+  register: alertmanager_token_stat
+
+- name: Require the token file
+  ansible.builtin.assert:
+    that:
+      - alertmanager_token_stat.stat.exists
+      - alertmanager_token_stat.stat.pw_name == 'root'
+      - alertmanager_token_stat.stat.gr_name == 'prometheus'
+      - alertmanager_token_stat.stat.mode == '0640'
+    fail_msg: "Run: make alertmanager-secret ENV=<env> HOST={{ inventory_hostname }}"
+
+- name: Set the Alertmanager options
+  ansible.builtin.template:
+    src: alertmanager.default.j2
+    dest: /etc/default/prometheus-alertmanager
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Alertmanager
+
+- name: Create the directory for service overrides
+  ansible.builtin.file:
+    path: /etc/systemd/system/prometheus-alertmanager.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Keep the bot token out of the journal
+  ansible.builtin.copy:
+    src: log-filter.conf
+    dest: /etc/systemd/system/prometheus-alertmanager.service.d/log-filter.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart Alertmanager
+
+- name: Write alertmanager.yml after amtool accepts it
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: /etc/prometheus/alertmanager.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/bin/amtool check-config %s
+  notify: Reload Alertmanager
+
+- name: Start Alertmanager
+  ansible.builtin.systemd_service:
+    name: prometheus-alertmanager
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Apply the configuration before the check
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until Alertmanager is ready
+  ansible.builtin.uri:
+    url: "http://{{ alertmanager_listen_address }}/-/ready"
+  register: alertmanager_ready
+  until: alertmanager_ready.status == 200
+  retries: 15
+  delay: 2
+  when: not ansible_check_mode

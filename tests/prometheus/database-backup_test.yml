@@ -1,0 +1,168 @@
+---
+# promtool test rules tests/prometheus/database-backup_test.yml
+# The clock starts at 0, so a timestamp of 0 is as old as the test.
+rule_files:
+  - ../../ansible/roles/prometheus/files/rules/database-backup.yml
+
+evaluation_interval: 5m
+
+tests:
+  - name: healthy hosts raise no alert
+    interval: 5m
+    input_series:
+      - { series: 'up{job="postgresql", instance="db-01"}', values: "1x400" }
+      - { series: 'up{job="proxmox", instance="pve-01"}', values: "1x400" }
+      - { series: 'pg_up{job="postgresql", instance="db-01"}', values: "1x400" }
+      - { series: 'postgresql_dump_last_run_success{job="node", instance="db-01"}', values: "1x400" }
+      # A new dump after 24 hours (288 samples).
+      - { series: 'postgresql_dump_last_success_timestamp_seconds{job="node", instance="db-01"}', values: "0x287 86400x112" }
+      - { series: 'postgresql_dump_database_last_success_timestamp_seconds{job="node", instance="db-01", database="app"}', values: "0x287 86400x112" }
+      - { series: 'homelab_vm_backup_last_run_success{job="proxmox", instance="pve-01"}', values: "1x400" }
+      # A new backup every 13 hours (156 samples).
+      - { series: 'homelab_vm_backup_last_success_timestamp_seconds{job="proxmox", instance="pve-01"}', values: "0x155 46800x155 93600x88" }
+      - { series: 'pg_stat_activity_count{instance="db-01", datname="app", usename="app"}', values: "10x400" }
+      - { series: 'pg_settings_max_connections{instance="db-01"}', values: "100x400" }
+      - { series: 'pg_roles_connection_limit{instance="db-01", rolname="app"}', values: "20x400" }
+      - { series: 'pg_roles_connection_limit{instance="db-01", rolname="postgres"}', values: "-1x400" }
+      - { series: 'node_filesystem_avail_bytes{instance="db-01", mountpoint="/var/lib/pgsql"}', values: "50x400" }
+      - { series: 'node_filesystem_size_bytes{instance="db-01", mountpoint="/var/lib/pgsql"}', values: "100x400" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS) or vector(0)', eval_time: 13h, exp_samples: [{ labels: "{}", value: 0 }] }
+      - { expr: 'count(ALERTS) or vector(0)', eval_time: 23h55m, exp_samples: [{ labels: "{}", value: 0 }] }
+      - { expr: 'count(ALERTS) or vector(0)', eval_time: 33h, exp_samples: [{ labels: "{}", value: 0 }] }
+
+  - name: an environment without these targets stays silent
+    interval: 5m
+    input_series:
+      - { series: 'up{job="node", instance="app-01"}', values: "1x400" }
+    promql_expr_test:
+      - { expr: 'count(ALERTS) or vector(0)', eval_time: 33h, exp_samples: [{ labels: "{}", value: 0 }] }
+
+  - name: old dumps
+    interval: 5m
+    input_series:
+      - { series: 'postgresql_dump_last_success_timestamp_seconds{instance="db-01"}', values: "0x400" }
+      - { series: 'postgresql_dump_database_last_success_timestamp_seconds{instance="db-01", database="app"}', values: "0x400" }
+      - { series: 'postgresql_dump_database_last_success_timestamp_seconds{instance="db-01", database="other"}', values: "0x287 86400x112" }
+    alert_rule_test:
+      - { alertname: PostgresqlDumpStale, eval_time: 26h, exp_alerts: [] }
+      - alertname: PostgresqlDumpStale
+        eval_time: 26h20m
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: db-01 }
+            exp_annotations:
+              description: "No complete database dump on db-01 for over 26 hours. Check: systemctl status postgresql-dump.timer postgresql-dump"
+      # Only the database without a new dump.
+      - alertname: PostgresqlDatabaseDumpStale
+        eval_time: 26h20m
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: db-01, database: app }
+            exp_annotations:
+              description: "No good dump of app on db-01 for over 26 hours."
+
+  - name: failed dump and failed VM backup
+    interval: 5m
+    input_series:
+      - { series: 'postgresql_dump_last_run_success{instance="db-01"}', values: "1x5 0x20" }
+      - { series: 'homelab_vm_backup_last_run_success{instance="pve-01"}', values: "1x5 0x20" }
+      # -1 means that the backup has not run yet.
+      - { series: 'homelab_vm_backup_last_run_success{instance="pve-02"}', values: "-1x26" }
+    alert_rule_test:
+      - { alertname: PostgresqlDumpFailed, eval_time: 25m, exp_alerts: [] }
+      - alertname: PostgresqlDumpFailed
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: db-01 }
+            exp_annotations:
+              description: "The last database dump on db-01 failed. Check: journalctl -u postgresql-dump"
+      - alertname: VmBackupFailed
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: pve-01 }
+            exp_annotations:
+              description: "The last VM backup on pve-01 failed."
+
+  - name: old VM backup
+    interval: 5m
+    input_series:
+      - { series: 'homelab_vm_backup_last_success_timestamp_seconds{instance="pve-01"}', values: "0x400" }
+    alert_rule_test:
+      - { alertname: VmBackupStale, eval_time: 16h, exp_alerts: [] }
+      - alertname: VmBackupStale
+        eval_time: 16h20m
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: pve-01 }
+            exp_annotations:
+              description: "No good VM backup on pve-01 for over 16 hours."
+
+  - name: metrics disappear while the targets stay
+    interval: 5m
+    input_series:
+      - { series: 'up{job="postgresql", instance="db-01"}', values: "1x60" }
+      - { series: 'postgresql_dump_last_success_timestamp_seconds{job="node", instance="db-01"}', values: "0x5 stale" }
+      - { series: 'up{job="proxmox", instance="pve-01"}', values: "1x5 0x55" }
+      - { series: 'homelab_vm_backup_last_success_timestamp_seconds{job="proxmox", instance="pve-01"}', values: "0x5 stale" }
+    alert_rule_test:
+      - { alertname: PostgresqlDumpMetricsMissing, eval_time: 25m, exp_alerts: [] }
+      - alertname: PostgresqlDumpMetricsMissing
+        eval_time: 1h45m
+        exp_alerts:
+          - exp_labels: { severity: warning, job: postgresql, instance: db-01 }
+            exp_annotations:
+              description: "No dump metrics from db-01. Start postgresql-dump once and check node_exporter on the host."
+      - { alertname: VmBackupMetricsMissing, eval_time: 25m, exp_alerts: [] }
+      - alertname: VmBackupMetricsMissing
+        eval_time: 50m
+        exp_alerts:
+          - exp_labels: { severity: critical, job: proxmox, instance: pve-01 }
+            exp_annotations:
+              description: "No VM backup metrics from pve-01."
+
+  - name: PostgreSQL or its exporter is down
+    interval: 1m
+    input_series:
+      - { series: 'pg_up{job="postgresql", instance="db-01"}', values: "1x5 0x20" }
+      - { series: 'up{job="postgresql", instance="db-01"}', values: "1x25" }
+      - { series: 'up{job="postgresql", instance="db-02"}', values: "1x5 0x20" }
+    alert_rule_test:
+      - { alertname: PostgresqlDown, eval_time: 5m, exp_alerts: [] }
+      - alertname: PostgresqlDown
+        eval_time: 15m
+        exp_alerts:
+          - exp_labels: { severity: critical, job: postgresql, instance: db-01 }
+            exp_annotations:
+              description: "PostgreSQL on db-01 does not answer."
+          - exp_labels: { severity: critical, job: postgresql, instance: db-02 }
+            exp_annotations:
+              description: "PostgreSQL on db-02 does not answer."
+
+  - name: connections and disk space close to the limit
+    interval: 5m
+    input_series:
+      - { series: 'pg_stat_activity_count{instance="db-01", datname="app", usename="app", state="idle"}', values: "10x20" }
+      - { series: 'pg_stat_activity_count{instance="db-01", datname="app", usename="app", state="active"}', values: "8x20" }
+      - { series: 'pg_stat_activity_count{instance="db-01", datname="postgres", usename="postgres", state="idle"}', values: "67x20" }
+      - { series: 'pg_settings_max_connections{instance="db-01"}', values: "100x20" }
+      - { series: 'pg_roles_connection_limit{instance="db-01", rolname="app"}', values: "20x20" }
+      - { series: 'pg_roles_connection_limit{instance="db-01", rolname="postgres"}', values: "-1x20" }
+      - { series: 'node_filesystem_avail_bytes{instance="db-01", mountpoint="/var/lib/pgsql"}', values: "15x20" }
+      - { series: 'node_filesystem_size_bytes{instance="db-01", mountpoint="/var/lib/pgsql"}', values: "100x20" }
+    alert_rule_test:
+      - alertname: PostgresqlConnectionsHigh
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: db-01 }
+            exp_annotations:
+              description: "85% of all connections used on db-01."
+      - alertname: PostgresqlUserConnectionsHigh
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: db-01, rolname: app }
+            exp_annotations:
+              description: "app uses 90% of its connections on db-01."
+      - alertname: PostgresqlDiskFilling
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: db-01, mountpoint: /var/lib/pgsql }
+            exp_annotations:
+              description: "15% left on the database disk of db-01."

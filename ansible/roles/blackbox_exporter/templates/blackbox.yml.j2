@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+modules:
+  # The probe goes to the proxy address. The hostname parameter from Prometheus
+  # sets the Host header and the name checked in the certificate.
+  # Redirects are not followed: their names do not resolve on this host.
+  http:
+    prober: http
+    http:
+      valid_status_codes: {{ blackbox_exporter_http_codes | to_json }}
+      follow_redirects: false
+{% if blackbox_exporter_dns_name %}
+
+  dns:
+    prober: dns
+    dns:
+      query_name: {{ blackbox_exporter_dns_name }}
+      query_type: A
+      validate_answer_rrs:
+        fail_if_not_matches_regexp: ['\sA\s{{ blackbox_exporter_dns_answer | regex_escape }}$']
+{% endif %}

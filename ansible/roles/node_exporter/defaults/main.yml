@@ -2,3 +2,5 @@
 node_exporter_port: 9100
 # IPv4 addresses allowed to read the metrics. Everyone else is blocked by firewalld.
 node_exporter_clients: []
+# Directories with *.prom files from other programs, besides the package default.
+node_exporter_textfile_dirs: []

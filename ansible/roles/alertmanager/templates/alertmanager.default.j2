@@ -1,0 +1,3 @@
+# {{ ansible_managed }}
+# An empty cluster address turns off the cluster port. There is only one Alertmanager.
+ARGS="--web.listen-address={{ alertmanager_listen_address }} --cluster.listen-address="

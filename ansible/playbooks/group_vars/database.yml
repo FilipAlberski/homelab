@@ -1,0 +1,6 @@
+---
+# Only the monitoring server may read the PostgreSQL metrics.
+postgresql_exporter_clients: "{{ groups['monitoring'] | default([]) | map('extract', hostvars, 'ansible_host') | list }}"
+
+# node_exporter publishes what the dump job wrote on the database server.
+node_exporter_textfile_dirs: "{{ ['/var/lib/postgresql-dump-metrics'] if postgresql_metrics_enabled | default(false) else [] }}"

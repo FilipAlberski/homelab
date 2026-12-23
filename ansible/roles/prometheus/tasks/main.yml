@@ -18,6 +18,27 @@
     mode: "0644"
   notify: Restart Prometheus
 
+- name: Create the rules directory
+  ansible.builtin.file:
+    path: /etc/prometheus/rules
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copy each rule file after promtool accepts it
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/prometheus/rules/{{ item | basename }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/bin/promtool check rules %s
+  loop: "{{ query('ansible.builtin.fileglob', 'rules/*.yml') | sort }}"
+  loop_control:
+    label: "{{ item | basename }}"
+  notify: Reload Prometheus
+
 - name: Write prometheus.yml after promtool accepts it
   ansible.builtin.template:
     src: prometheus.yml.j2

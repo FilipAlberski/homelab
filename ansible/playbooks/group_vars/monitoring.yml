@@ -7,6 +7,39 @@ prometheus_node_targets: >-
   {%- endfor -%}
   {{ targets }}
 
+# Alertmanager runs next to Prometheus.
+prometheus_alertmanagers: "{{ [alertmanager_listen_address | default('127.0.0.1:9093')] if alertmanager_enabled | default(false) else [] }}"
+
 # Grafana is reached only through the proxy, under its web_services name.
 grafana_root_url: "https://grafana.{{ web_services_domain | default(bind_zone) }}/"
 grafana_clients: "{{ groups['proxy'] | default([]) | map('extract', hostvars, 'ansible_host') | list }}"
+
+# Probes: each entry in web_services through the proxy, and one local name
+# from every DNS server. Off until blackbox_exporter_enabled is true. Other
+# targets go to monitoring_scrape_configs in the inventory.
+prometheus_extra_scrape_configs: "{{ blackbox_scrape_configs + monitoring_scrape_configs | default([]) }}"
+blackbox_scrape_configs: "{{ blackbox_probe_jobs if blackbox_exporter_enabled | default(false) else [] }}"
+blackbox_exporter_dns_name: "proxy.{{ bind_zone }}"
+blackbox_exporter_dns_answer: "{{ bind_proxy_address }}"
+blackbox_exporter_listen_address: 127.0.0.1:9115
+blackbox_probe_jobs:
+  - job_name: blackbox-http
+    metrics_path: /probe
+    params: {module: [http]}
+    scrape_interval: 30s
+    static_configs: >-
+      {{ web_services | default([])
+         | web_service_probes(web_services_domain | default(bind_zone), bind_proxy_address,
+                              blackbox_exporter_listen_address) }}
+  - job_name: blackbox-dns
+    metrics_path: /probe
+    params: {module: [dns]}
+    scrape_interval: 30s
+    static_configs: >-
+      {%- set targets = [] -%}
+      {%- for host in groups['dns'] | default([]) | sort -%}
+      {%- set _ = targets.append({
+            'targets': [blackbox_exporter_listen_address],
+            'labels': {'instance': host, '__param_target': hostvars[host].ansible_host ~ ':53'}}) -%}
+      {%- endfor -%}
+      {{ targets }}

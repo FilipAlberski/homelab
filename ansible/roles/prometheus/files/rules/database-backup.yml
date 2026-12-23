@@ -1,0 +1,111 @@
+---
+# Backups and PostgreSQL. Targets come from monitoring_scrape_configs with
+# the job names postgresql and proxmox. Without a job its alerts stay silent.
+groups:
+  - name: postgresql-dump
+    rules:
+      # The dump runs once a day, so 26 hours means that one is missing.
+      - alert: PostgresqlDumpStale
+        expr: time() - postgresql_dump_last_success_timestamp_seconds > 26 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          description: "No complete database dump on {{ $labels.instance }} for over 26 hours. Check: systemctl status postgresql-dump.timer postgresql-dump"
+
+      - alert: PostgresqlDatabaseDumpStale
+        expr: time() - postgresql_dump_database_last_success_timestamp_seconds > 26 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          description: "No good dump of {{ $labels.database }} on {{ $labels.instance }} for over 26 hours."
+
+      - alert: PostgresqlDumpFailed
+        expr: postgresql_dump_last_run_success == 0
+        labels:
+          severity: critical
+        annotations:
+          description: "The last database dump on {{ $labels.instance }} failed. Check: journalctl -u postgresql-dump"
+
+      # A missing metric never crosses a limit, so it needs its own alert.
+      - alert: PostgresqlDumpMetricsMissing
+        expr: >-
+          up{job="postgresql"}
+          unless on (instance) postgresql_dump_last_success_timestamp_seconds
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          description: "No dump metrics from {{ $labels.instance }}. Start postgresql-dump once and check node_exporter on the host."
+
+  - name: vm-backup
+    rules:
+      # Backups run at 07:00 and 20:00, so the longest normal gap is about 13.5 hours.
+      - alert: VmBackupStale
+        expr: time() - homelab_vm_backup_last_success_timestamp_seconds > 16 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          description: "No good VM backup on {{ $labels.instance }} for over 16 hours."
+
+      - alert: VmBackupFailed
+        expr: homelab_vm_backup_last_run_success == 0
+        labels:
+          severity: critical
+        annotations:
+          description: "The last VM backup on {{ $labels.instance }} failed."
+
+      # Also fires when the Proxmox host cannot be scraped.
+      - alert: VmBackupMetricsMissing
+        expr: >-
+          up{job="proxmox"}
+          unless on (instance) homelab_vm_backup_last_success_timestamp_seconds
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          description: "No VM backup metrics from {{ $labels.instance }}."
+
+  - name: postgresql
+    rules:
+      # up is 0 without the exporter, pg_up is 0 when the exporter cannot log in.
+      - alert: PostgresqlDown
+        expr: up{job="postgresql"} == 0 or pg_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          description: "PostgreSQL on {{ $labels.instance }} does not answer."
+
+      - alert: PostgresqlConnectionsHigh
+        expr: >-
+          sum by (instance) (pg_stat_activity_count)
+          / on (instance) pg_settings_max_connections > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          description: "{{ $value | humanizePercentage }} of all connections used on {{ $labels.instance }}."
+
+      # Each application has its own lower limit. -1 means no limit.
+      - alert: PostgresqlUserConnectionsHigh
+        expr: >-
+          sum by (instance, rolname) (label_replace(pg_stat_activity_count{usename!=""}, "rolname", "$1", "usename", "(.*)"))
+          / on (instance, rolname) (pg_roles_connection_limit > 0) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          description: "{{ $labels.rolname }} uses {{ $value | humanizePercentage }} of its connections on {{ $labels.instance }}."
+
+      - alert: PostgresqlDiskFilling
+        expr: >-
+          node_filesystem_avail_bytes{mountpoint="/var/lib/pgsql"}
+          / node_filesystem_size_bytes{mountpoint="/var/lib/pgsql"} < 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          description: "{{ $value | humanizePercentage }} left on the database disk of {{ $labels.instance }}."

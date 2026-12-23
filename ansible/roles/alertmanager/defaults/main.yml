@@ -1,0 +1,14 @@
+---
+# The role runs only when alertmanager_enabled is true in the inventory.
+
+# No login, so Alertmanager answers only on the host itself.
+alertmanager_listen_address: 127.0.0.1:9093
+
+# Numeric ID of the Telegram chat. Set it in the private inventory.
+alertmanager_telegram_chat_id: 0
+# Read on the controller only by `make alertmanager-secret`; never stored in Git.
+alertmanager_telegram_token_ref: op://homelab/telegram-alerts/password
+alertmanager_telegram_token_file: /etc/prometheus/telegram_token
+
+# How often an alert that is still firing is sent again.
+alertmanager_repeat_interval: 12h

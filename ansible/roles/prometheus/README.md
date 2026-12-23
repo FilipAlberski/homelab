@@ -13,3 +13,15 @@ ssh -N -L 9090:127.0.0.1:9090 ansible@<monitoring-ip>
 
 A new host appears after `make site` runs for that host and for the monitoring
 server.
+
+Alert rules are in `files/rules/`. Every file there is checked with `promtool`
+and loaded, and firing alerts are listed at <http://localhost:9090/alerts>. The
+[alertmanager](../alertmanager/README.md) role sends them to Telegram. Unit
+tests for the rules are in `tests/prometheus/*_test.yml`:
+
+```sh
+make prometheus-test   # uses promtool, or Docker when it is not installed
+```
+
+To scrape something other than hosts, add entries to
+`prometheus_extra_scrape_configs`.

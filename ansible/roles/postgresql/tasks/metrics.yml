@@ -1,0 +1,108 @@
+---
+- name: Create the PostgreSQL role for the exporter
+  community.postgresql.postgresql_user:
+    name: postgres_exporter
+    role_attr_flags: LOGIN,NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION
+    conn_limit: 5
+    login_db: postgres
+  become: true
+  become_user: postgres
+  register: postgresql_exporter_role
+
+# pg_monitor reads statistics and settings, not the tables of the applications.
+- name: Allow the exporter to read statistics
+  community.postgresql.postgresql_membership:
+    groups: pg_monitor
+    target_roles: postgres_exporter
+    login_db: postgres
+  become: true
+  become_user: postgres
+  when: not (ansible_check_mode and postgresql_exporter_role is changed)
+
+- name: Allow the exporter to connect to the postgres database
+  community.postgresql.postgresql_privs:
+    login_db: postgres
+    type: database
+    objs: postgres
+    roles: postgres_exporter
+    privs: CONNECT
+  become: true
+  become_user: postgres
+  when: not (ansible_check_mode and postgresql_exporter_role is changed)
+
+- name: Create the system user for the exporter
+  ansible.builtin.user:
+    name: postgres_exporter
+    system: true
+    shell: /sbin/nologin
+    home: /nonexistent
+    create_home: false
+
+- name: Install tar
+  ansible.builtin.dnf:
+    name: tar
+    state: present
+
+- name: Download postgres_exporter
+  ansible.builtin.get_url:
+    url: "https://github.com/prometheus-community/postgres_exporter/releases/download/\
+      v{{ postgresql_exporter_version }}/{{ postgresql_exporter_archive }}.tar.gz"
+    dest: "/var/cache/{{ postgresql_exporter_archive }}.tar.gz"
+    checksum: "sha256:{{ postgresql_exporter_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: postgresql_exporter_download
+
+- name: Install postgres_exporter
+  ansible.builtin.unarchive:
+    src: "/var/cache/{{ postgresql_exporter_archive }}.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    include: ["{{ postgresql_exporter_archive }}/postgres_exporter"]
+    extra_opts: [--strip-components=1]
+    owner: root
+    group: root
+    mode: "0755"
+  when: not (ansible_check_mode and postgresql_exporter_download is changed)
+  notify: Restart postgres_exporter
+
+- name: Install the postgres_exporter service
+  ansible.builtin.template:
+    src: postgres-exporter.service.j2
+    dest: /etc/systemd/system/postgres-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart postgres_exporter
+
+- name: Start postgres_exporter
+  ansible.builtin.systemd_service:
+    name: postgres-exporter
+    state: started
+    enabled: true
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Apply new options before the checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Allow only the monitoring server to read the PostgreSQL metrics
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family="ipv4" source address="{{ item }}"
+      port port="{{ postgresql_exporter_port }}" protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ postgresql_exporter_clients }}"
+
+- name: Check that the exporter can log in to PostgreSQL
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ postgresql_exporter_port }}/metrics"
+    return_content: true
+  register: postgresql_exporter_metrics
+  until: "'\npg_up 1\n' in postgresql_exporter_metrics.content | default('')"
+  retries: 5
+  delay: 2
+  when: not ansible_check_mode

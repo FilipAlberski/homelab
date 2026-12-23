@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Prometheus blackbox exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/blackbox_exporter --config.file=/etc/blackbox_exporter/blackbox.yml --web.listen-address={{ blackbox_exporter_listen_address }}
+Restart=on-failure
+# A temporary user without write access to the system.
+DynamicUser=true
+ProtectHome=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

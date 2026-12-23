@@ -8,3 +8,7 @@ After=postgresql.service
 Type=oneshot
 User=postgres
 ExecStart=/usr/local/sbin/postgresql-dump
+{% if postgresql_metrics_enabled %}
+# Runs after a failed dump too.
+ExecStopPost=/usr/local/sbin/postgresql-dump-metrics
+{% endif %}

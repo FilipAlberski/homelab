@@ -29,7 +29,7 @@ help: ## Show this help
 # --- Checks that need no infrastructure access --------------------------------
 
 .PHONY: check
-check: fmt-check lint ansible-syntax workflow-test dns-compare-test restore-vm-test bind-rpz-test nginx-test web-services-test acme-secret-test tf-validate tf-test ## Check both environments without contacting Proxmox
+check: fmt-check lint ansible-syntax workflow-test dns-compare-test restore-vm-test bind-rpz-test nginx-test web-services-test acme-secret-test prometheus-test tf-validate tf-test ## Check both environments without contacting Proxmox
 
 .PHONY: lint
 lint: ## Lint YAML, Ansible and Terraform files
@@ -64,6 +64,10 @@ web-services-test: ## Check that one service entry creates its DNS record and NG
 .PHONY: acme-secret-test
 acme-secret-test: ## Check that make acme-secret only copies the token
 	bash tests/acme-secret-tags-test.sh
+
+.PHONY: prometheus-test
+prometheus-test: ## Check the alert rules and run their unit tests with promtool (local or in Docker)
+	bash tests/prometheus/run.sh
 
 .PHONY: secrets-scan
 secrets-scan: ## Look for secrets in every commit of the current branch (needs gitleaks)
@@ -182,6 +186,12 @@ grafana-secret: ## Copy only the Grafana admin password from 1Password to HOST
 	@[[ "$$HOST" =~ ^[a-z][a-z0-9-]*-[0-9]{2}$$ ]] || { echo "Specify HOST=role-01"; exit 1; }
 	@command -v op >/dev/null || { echo "Install the 1Password CLI (op) first."; exit 1; }
 	@$(MAKE) site SITE_OPTIONS="--tags grafana_secret --limit $$HOST"
+
+.PHONY: alertmanager-secret
+alertmanager-secret: ## Copy only the Telegram bot token from 1Password to HOST
+	@[[ "$$HOST" =~ ^[a-z][a-z0-9-]*-[0-9]{2}$$ ]] || { echo "Specify HOST=role-01"; exit 1; }
+	@command -v op >/dev/null || { echo "Install the 1Password CLI (op) first."; exit 1; }
+	@$(MAKE) site SITE_OPTIONS="--tags alertmanager_secret --limit $$HOST"
 
 .PHONY: db-secret
 db-secret: ## Set the application passwords from 1Password in PostgreSQL on HOST

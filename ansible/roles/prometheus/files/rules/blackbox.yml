@@ -1,0 +1,57 @@
+---
+# Probes of the services in web_services and of the DNS server. When the
+# exporter itself is down, TargetDown reports it.
+groups:
+  - name: blackbox
+    rules:
+      - alert: ServiceDown
+        expr: probe_success{job="blackbox-http"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          description: >-
+            {{ $labels.instance }} is down, HTTP status
+            {{ with printf "probe_http_status_code{job='blackbox-http',instance='%s'}" $labels.instance | query }}{{ . | first | value }}{{ end }}.
+            502 or 504 means the backend does not answer the proxy. 0 means no
+            HTTP response: the proxy is down or the certificate is not valid.
+
+      # Errors that come and go never last the 2 minutes ServiceDown needs. An
+      # outage already reported by ServiceDown is left out.
+      - alert: ServiceUnstable
+        expr: |
+          avg_over_time(probe_success{job="blackbox-http"}[15m]) < 0.9
+            unless on(instance) max_over_time(ALERTS{alertname="ServiceDown", alertstate="firing"}[15m])
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          description: '{{ $labels.instance }} failed more than 10% of probes in 15 minutes.'
+
+      - alert: ServiceSlow
+        expr: avg_over_time(probe_duration_seconds{job="blackbox-http"}[5m]) > 2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          description: '{{ $labels.instance }} needs {{ $value | humanizeDuration }} to answer.'
+
+      # Certbot renews when a third of the lifetime is left: 30 days of 90, or 15
+      # of 45 after Let's Encrypt shortens it. All sites share one certificate.
+      - alert: CertificateNotRenewed
+        expr: min(probe_ssl_earliest_cert_expiry{job="blackbox-http"}) - time() < 10 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          description: >-
+            The proxy certificate expires in {{ $value | humanizeDuration }}.
+            Check certbot-renew.timer on the proxy and whether NGINX was reloaded.
+
+      - alert: DNSNotAnswering
+        expr: probe_success{job="blackbox-dns"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          description: '{{ $labels.instance }} does not return the expected address for a local name.'

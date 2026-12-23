@@ -39,6 +39,21 @@ all:
             proxy-01:
               ansible_host: 192.0.2.211
         monitoring:
+          vars:
+            # Alerts in Telegram, see roles/alertmanager/README.md
+            alertmanager_enabled: false
+            # alertmanager_telegram_chat_id: 123456789
+            # Probe web_services and the DNS server, see roles/blackbox_exporter/README.md
+            blackbox_exporter_enabled: false
+            # monitoring_scrape_configs:
+            #   # Needs postgresql_metrics_enabled. The alerts use these job names.
+            #   - job_name: postgresql
+            #     static_configs:
+            #       - { targets: ["192.0.2.232:9187"], labels: { instance: db-01 } }
+            #   # Hand-managed Proxmox host with node_exporter and VM backup metrics
+            #   - job_name: proxmox
+            #     static_configs:
+            #       - { targets: ["192.0.2.5:9100"], labels: { instance: pve-01 } }
           hosts:
             monitoring-01:
               ansible_host: 192.0.2.220
@@ -48,6 +63,8 @@ all:
             postgresql_data_device: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi1
             postgresql_databases:
               - { name: app, clients: [192.0.2.143], password_ref: "op://homelab/db-01-app/password" }
+            # Dump and PostgreSQL metrics, see roles/postgresql/README.md
+            postgresql_metrics_enabled: false
           hosts:
             db-01:
               ansible_host: 192.0.2.232
