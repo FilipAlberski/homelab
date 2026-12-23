@@ -1,13 +1,37 @@
 # Network
 
-- VPN clients reach local names through split DNS on the BIND9 server.
-  VMs use the router and a public resolver.
-- VMs get **static addresses from cloud-init**, never DHCP. In Terraform the last
-  octet equals the VM's `host_number`, so an address can be read from the VM map.
-- The Proxmox bridge `vmbr0` is untagged today; the VM module already accepts a
-  `vlan_id` for a later segmentation step.
-- Remote access is through a WireGuard-based VPN with a subnet route; no service
-  of the lab is exposed by port forwarding. Public websites use outbound tunnels.
+- VPN clients send queries for local names to BIND9 on `dns-01` (split DNS). The
+  VMs themselves use the router and a public resolver.
+- VMs get static addresses from cloud-init, never DHCP. The last octet equals
+  the `host_number` in the Terraform VM map.
+- No port is forwarded from the Internet. I connect over a WireGuard-based VPN.
+  Public websites on an older VM use outbound tunnels.
+- Everything is in one untagged network today. firewalld on each VM limits who
+  can connect:
 
-Planned: a separate VLAN for CI runners and test workloads, so that jobs cannot
-reach home devices.
+| Port | Open to |
+|---|---|
+| 22 (SSH) | Everyone in the network, but only with a key |
+| 53 on `dns-01` | Everyone, but BIND answers only the networks in `bind_clients` |
+| 80 and 443 on `proxy-01` | Everyone in the network |
+| 3000 (Grafana) | `proxy-01` |
+| 9100 (host metrics), 9187 (PostgreSQL metrics) | `monitoring-01` |
+| 3100 (Loki) | Managed VMs |
+| 5432 on `db-01` | Clients listed for each database, none yet |
+
+Prometheus, Alertmanager and blackbox_exporter listen only on `127.0.0.1`.
+
+Planned: a separate VLAN for test workloads, so that they cannot reach home
+devices. The VM module already accepts a `vlan_id`.
+
+## Changing the DNS server
+
+Compare both servers before moving any client, for each name in use:
+
+```sh
+tests/compare-dns.sh OLD_IP NEW_IP < names.txt
+```
+
+Then open the applications by name, including HTTPS. Keep the old server running
+until the new one has been stable, and point the split DNS back to it if
+something fails.

@@ -1,44 +1,39 @@
 # Roadmap
 
-The production DNS, proxy and monitoring VMs are running. VPN clients use the new DNS
-server. The first existing service now runs behind NGINX.
+"Done" means that it runs on the VMs or in GitHub Actions and I checked it.
 
 | Step | Status |
 |---|---|
-| Provision the production VM with Terraform and apply the Ansible baseline | Done |
-| Deploy BIND9 and test local records, negative answers and recursion | Done |
-| Add the DNS and proxy VMs to scheduled backups and verify a recovery | Backups added, restore test planned |
-| Compare both resolvers and move VPN clients to the new DNS server | Done |
-| Route a sample service through NGINX and reject unknown hostnames | Done |
-| Serve a test name over HTTPS with automatic renewal | Done |
-| Move existing services behind NGINX | In progress |
+| **DNS and proxy** | |
+| Create VMs with Terraform and configure them with one Ansible baseline | Done |
+| Run BIND9 and move VPN clients to it | Done |
+| Serve HTTPS through NGINX with a certificate that renews itself | Done, first real renewal still ahead |
 | Create the DNS record and the proxy site from one service entry | Done |
+| Move the first existing application behind NGINX | Done |
+| Turn off the old DNS and proxy VMs, kept as a way back | Planned |
+| **Tests** | |
 | Run Terraform and Ansible checks on pull requests | Done |
 | Run the main roles in containers and scan pull requests | Done |
-| Provision an isolated CI runner | Planned |
-| Build, scan and release one application by image digest | Planned |
-| Collect host metrics with Prometheus | Done |
-| Show host metrics in Grafana behind NGINX | Done |
-| Collect logs with Loki and Alloy | Code ready, not deployed |
-| Add alerts and a recovery drill | Code ready, not deployed |
-| Deploy a PostgreSQL server with per-application access | Done |
-| Dump the databases every day and test a restore | Done |
+| **Monitoring** | |
+| Collect host metrics and show them in Grafana | Done |
+| Probe every web service and the DNS server | Done |
+| Send alerts to Telegram | Done |
+| Collect logs with Loki and Alloy | Done |
+| Break a test service and find the cause ([drill](runbooks/incident-drill.md)) | Planned |
+| **Data** | |
+| Run PostgreSQL with one database and user per application | Done |
+| Dump the databases every day and restore a dump with test data | Done |
+| Back up the VMs every day | Done for four VMs, first backup of the logging VM still ahead |
+| Restore a whole VM on an isolated copy ([runbook](runbooks/restore-vm.md)) | Planned |
 | Move the first application to the PostgreSQL server | Planned |
+| Keep a copy of the backups in another place and restore from it | Planned |
+| **Next** | |
 | Write and test staging manifests for Traefik and Argo CD in a local cluster | Done |
-| Deploy staging with Kubernetes and Argo CD | Planned |
-| Restore database and etcd backups from off-host storage | Planned |
-| Test SOPS, image signing and admission policies in audit mode | Planned |
-| Test a scoped AWS integration | Code ready, not deployed |
+| Build a small Kubernetes cluster with kubeadm | In progress, the VMs are ready |
+| Deploy one application to staging with Argo CD, by image digest | Planned |
+| Test a small AWS setup | Code ready, not deployed |
+| Try SOPS, image signing and admission policies | Planned |
 
-## DNS cutover
-
-Check the existing resolver for local zones, aliases, split DNS and filtering
-rules. Compare answers for each required name from a client on each network:
-
-```sh
-tests/compare-dns.sh OLD_IP NEW_IP < names.txt
-```
-
-Test the application by hostname, including HTTPS. Keep the previous resolver
-running until the new one has been stable, and point the split DNS back to it
-if a check fails.
+I no longer plan my own CI runner. This repository is public, so a pull
+request from a fork could run its code inside my network. GitHub runners do the
+checks and have no access to the lab.
