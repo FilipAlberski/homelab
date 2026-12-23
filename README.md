@@ -46,6 +46,7 @@ See the [host layout](docs/architecture/overview.md) and
 terraform/
   modules/proxmox-vm/      one VM cloned from a cloud-init template
   environments/{lab,prod}/ separate state, VM maps and plans
+  environments/aws*/       a Route 53 test zone with GitHub OIDC, not deployed yet
 ansible/
   inventories/{lab,prod}/  separate example inventories
   playbooks/site.yml       baseline for every host, BIND9 on dns, NGINX on proxy

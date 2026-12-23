@@ -27,7 +27,7 @@ server. The first existing service now runs behind NGINX.
 | Deploy staging with Kubernetes and Argo CD | Planned |
 | Restore database and etcd backups from off-host storage | Planned |
 | Test SOPS, image signing and admission policies in audit mode | Planned |
-| Test a scoped AWS integration | Planned |
+| Test a scoped AWS integration | Code ready, not deployed |
 
 ## DNS cutover
 
