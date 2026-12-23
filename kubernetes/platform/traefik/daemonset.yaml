@@ -5,6 +5,9 @@ kind: DaemonSet
 metadata:
   name: traefik
 spec:
+  # NGINX skips a worker for 10 seconds after an error. Restart the next one
+  # later than that, or both are skipped at once.
+  minReadySeconds: 15
   selector:
     matchLabels:
       app.kubernetes.io/name: traefik
