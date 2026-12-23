@@ -46,6 +46,18 @@ tests:
                 502 or 504 means the backend does not answer the proxy. 0 means no
                 HTTP response: the proxy is down or the certificate is not valid.
 
+  - name: staging without alerts, down, unstable and slow
+    interval: 1m
+    input_series:
+      - series: probe_success{job="blackbox-http", instance="staging.example.com", alert="false"}
+        values: 0x30
+      - series: probe_duration_seconds{job="blackbox-http", instance="staging.example.com", alert="false"}
+        values: 3x30
+    alert_rule_test:
+      - { eval_time: 30m, alertname: ServiceDown, exp_alerts: [] }
+      - { eval_time: 30m, alertname: ServiceUnstable, exp_alerts: [] }
+      - { eval_time: 30m, alertname: ServiceSlow, exp_alerts: [] }
+
   - name: an outage and the time after it give no second alert
     interval: 1m
     input_series:

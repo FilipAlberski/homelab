@@ -29,7 +29,7 @@ help: ## Show this help
 # --- Checks that need no infrastructure access --------------------------------
 
 .PHONY: check
-check: fmt-check lint ansible-syntax workflow-test dns-compare-test restore-vm-test bind-rpz-test nginx-test web-services-test acme-secret-test prometheus-test tf-validate tf-test ## Check both environments without contacting Proxmox
+check: fmt-check lint ansible-syntax workflow-test dns-compare-test restore-vm-test staging-secret-test bind-rpz-test nginx-test web-services-test acme-secret-test prometheus-test tf-validate tf-test ## Check both environments without contacting Proxmox
 
 .PHONY: lint
 lint: ## Lint YAML, Ansible and Terraform files
@@ -48,6 +48,10 @@ dns-compare-test: ## Test the resolver comparison script with a fake dig
 .PHONY: restore-vm-test
 restore-vm-test: ## Test the VM restore script with fake Proxmox commands
 	bash tests/restore-vm-test.sh
+
+.PHONY: staging-secret-test
+staging-secret-test: ## Check that make staging-secret refuses other clusters and never shows a value
+	bash tests/staging-secret-test.sh
 
 .PHONY: bind-rpz-test
 bind-rpz-test: ## Render the bind templates and check which names reach the policy zone
@@ -138,6 +142,13 @@ k8s-validate: ## Build the Kubernetes manifests and check them against schemas (
 	  kubectl kustomize "kubernetes/$$dir" | $(KUBECONFORM); \
 	done
 	@echo "validate kubernetes/argocd"; $(KUBECONFORM) < kubernetes/argocd/apps.example.yaml
+
+# --- Kubernetes (needs a kubeconfig of the cluster) -----------------------------
+
+.PHONY: staging-secret
+staging-secret: ## Create the staging Secret from 1Password in the cluster of K8S_KUBECONFIG
+	@command -v op >/dev/null || { echo "Install the 1Password CLI (op) first."; exit 1; }
+	@K8S_KUBECONFIG="$(K8S_KUBECONFIG)" bash kubernetes/apps/envelopr/create-secret.sh
 
 # --- Role tests in containers (needs Docker and Internet access) ---------------
 

@@ -11,6 +11,9 @@ probe goes to `bind_proxy_address` instead and sends the service name in the
 Host header and in TLS, so the certificate is checked for that name. The DNS
 probe asks the BIND server for `proxy.<bind_zone>` and compares the address.
 
+`alert: false` in an entry keeps the probe but sends no alerts, for example for
+staging. The result is `probe_success{instance="<name>"}` in Grafana (Explore).
+
 It is off by default. Turn it on for the `monitoring` group in the private
 inventory:
 

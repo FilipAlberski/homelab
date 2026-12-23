@@ -37,8 +37,9 @@ web_services:
 This creates the `app` DNS record pointing to the proxy, the site
 `app.example.com` and a redirect from `app.<bind_zone>`. The site options above
 work here too. With `blackbox_exporter_enabled`, Prometheus also probes the
-service. Run `make site` without `--limit` so that DNS, the proxy and
-monitoring change. A bad site entry stops the run before any of them does.
+service, and `alert: false` turns its alerts off. Run `make site` without
+`--limit` so that DNS, the proxy and monitoring change. A bad site entry stops
+the run before any of them does.
 
 NGINX is the only proxy in front of the backends, so it replaces
 `X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Host`, `X-Forwarded-Proto` and

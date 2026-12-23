@@ -11,7 +11,7 @@ resources:
 images:
   # Placeholder until the first release. Deploy a version by changing the digest.
   - name: envelopr
-    newName: ghcr.io/example/envelopr
+    newName: ghcr.io/filipalberski/envelopr
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 patches:
   - patch: |-
