@@ -1,0 +1,36 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: envelopr-staging
+resources:
+  - namespace.yaml
+  - ../../base
+  - postgres.yaml
+  - network-policies.yaml
+  - traefik-access.yaml
+images:
+  # Placeholder until the first release. Deploy a version by changing the digest.
+  - name: envelopr
+    newName: ghcr.io/example/envelopr
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: envelopr
+      spec:
+        template:
+          spec:
+            containers:
+              - name: envelopr
+                env:
+                  - name: APP_URL
+                    value: https://envelopr-staging.example.com
+  - target:
+      kind: Ingress
+      name: envelopr
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: envelopr-staging.example.com

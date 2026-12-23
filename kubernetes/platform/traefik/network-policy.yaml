@@ -1,0 +1,15 @@
+---
+# Only the NGINX VM may connect, so nobody skips its TLS and limits.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: traefik
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 192.0.2.11/32
+      ports:
+        - port: web

@@ -125,6 +125,20 @@ ansible-syntax: ## Syntax-check every playbook against the example inventory
 	  done; \
 	done
 
+# Pinned tool and schemas. CustomResourceDefinition has no published schema.
+KUBECONFORM := docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
+	-strict -summary -kubernetes-version 1.37.0 -skip CustomResourceDefinition \
+	-schema-location 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json' \
+	-schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/949aa8790a8382b195262b7b0655f7c91989fb62/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+
+.PHONY: k8s-validate
+k8s-validate: ## Build the Kubernetes manifests and check them against schemas (needs kubectl, Docker and Internet)
+	@set -eo pipefail; for dir in platform/argocd platform/traefik apps/envelopr/overlays/staging; do \
+	  echo "validate kubernetes/$$dir"; \
+	  kubectl kustomize "kubernetes/$$dir" | $(KUBECONFORM); \
+	done
+	@echo "validate kubernetes/argocd"; $(KUBECONFORM) < kubernetes/argocd/apps.example.yaml
+
 # --- Role tests in containers (needs Docker and Internet access) ---------------
 
 .PHONY: molecule

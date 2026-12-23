@@ -1,0 +1,90 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: envelopr
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  progressDeadlineSeconds: 300
+  # The old pod serves until the new one is ready.
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: envelopr
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: envelopr
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: envelopr
+          image: envelopr
+          env:
+            - name: APP_URL
+              value: https://envelopr.example.com
+            - name: AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: envelopr
+                  key: AUTH_SECRET
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: envelopr
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: postgres://envelopr:$(POSTGRES_PASSWORD)@envelopr-db:5432/envelopr
+          ports:
+            - name: http
+              containerPort: 3000
+          # The app migrates its database before it starts to listen.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          # /healthz also checks the database.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          # Only the port: a restart does not fix a missing database.
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            failureThreshold: 6
+          # Traefik needs a moment to stop sending requests to a stopping pod.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

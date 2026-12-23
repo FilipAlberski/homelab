@@ -24,6 +24,7 @@ server. The first existing service now runs behind NGINX.
 | Deploy a PostgreSQL server with per-application access | Done |
 | Dump the databases every day and test a restore | Done |
 | Move the first application to the PostgreSQL server | Planned |
+| Write and test staging manifests for Traefik and Argo CD in a local cluster | Done |
 | Deploy staging with Kubernetes and Argo CD | Planned |
 | Restore database and etcd backups from off-host storage | Planned |
 | Test SOPS, image signing and admission policies in audit mode | Planned |

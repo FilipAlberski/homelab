@@ -4,3 +4,6 @@ misconfigurations:
   # systemd in the test container needs root.
   - id: DS-0002
     paths: ["ansible/molecule/Dockerfile"]
+  # Traefik reads TLS Secrets, only in namespaces with a RoleBinding.
+  - id: KSV-0041
+    paths: ["kubernetes/platform/traefik/rbac.yaml"]
