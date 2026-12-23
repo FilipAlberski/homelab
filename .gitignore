@@ -36,3 +36,6 @@ ansible/inventories/*/hosts.yml
 ansible/collections/
 **/*.tfplan.sources.sha256
 **/.tfplan
+
+# Argo CD applications with the real addresses and names.
+kubernetes/argocd/apps.yaml

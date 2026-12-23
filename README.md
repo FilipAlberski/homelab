@@ -60,6 +60,7 @@ ansible/
   roles/grafana/           Grafana with a host dashboard, behind NGINX
   roles/postgresql/        PostgreSQL with one database and user per application
   roles/certbot/           Let's Encrypt with Cloudflare DNS-01 and automatic renewal
+kubernetes/                staging manifests for Traefik, Argo CD and one app
 docs/
   architecture/  networking/  runbooks/  roadmap.md
 ```

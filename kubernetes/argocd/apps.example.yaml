@@ -1,0 +1,103 @@
+---
+# Copy to apps.yaml, which Git ignores, and fill in the real repository
+# owner, proxy address and staging name.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: homelab
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/example/homelab.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: traefik
+    - server: https://kubernetes.default.svc
+      namespace: envelopr-staging
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRole }
+    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }
+    - { group: networking.k8s.io, kind: IngressClass }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik
+  namespace: argocd
+spec:
+  project: homelab
+  source:
+    repoURL: https://github.com/example/homelab.git
+    targetRevision: main
+    path: kubernetes/platform/traefik
+    kustomize:
+      patches:
+        - patch: |-
+            apiVersion: apps/v1
+            kind: DaemonSet
+            metadata:
+              name: traefik
+            spec:
+              template:
+                spec:
+                  containers:
+                    - name: traefik
+                      env:
+                        - name: PROXY_IP
+                          value: 192.0.2.11
+        - target:
+            kind: NetworkPolicy
+            name: traefik
+          patch: |-
+            - op: replace
+              path: /spec/ingress/0/from/0/ipBlock/cidr
+              value: 192.0.2.11/32
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: envelopr-staging
+  namespace: argocd
+spec:
+  project: homelab
+  source:
+    repoURL: https://github.com/example/homelab.git
+    targetRevision: main
+    path: kubernetes/apps/envelopr/overlays/staging
+    kustomize:
+      patches:
+        - patch: |-
+            apiVersion: apps/v1
+            kind: Deployment
+            metadata:
+              name: envelopr
+            spec:
+              template:
+                spec:
+                  containers:
+                    - name: envelopr
+                      env:
+                        - name: APP_URL
+                          value: https://envelopr-staging.example.com
+        - target:
+            kind: Ingress
+            name: envelopr
+          patch: |-
+            - op: replace
+              path: /spec/rules/0/host
+              value: envelopr-staging.example.com
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: envelopr-staging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
