@@ -18,8 +18,11 @@
 | 9100 (host metrics), 9187 (PostgreSQL metrics) | `monitoring-01` |
 | 3100 (Loki) | Managed VMs |
 | 5432 on `db-01` | Clients listed for each database, none yet |
+| 6443 on `k8s-cp-01` (Kubernetes API) | Cluster nodes and `kubeadm_api_clients` |
+| 30000-32767 on cluster nodes (NodePorts) | `proxy-01` |
 
 Prometheus, Alertmanager and blackbox_exporter listen only on `127.0.0.1`.
+Pods use `10.244.0.0/16` and Services `10.96.0.0/16`.
 
 Planned: a separate VLAN for test workloads, so that they cannot reach home
 devices. The VM module already accepts a `vlan_id`.

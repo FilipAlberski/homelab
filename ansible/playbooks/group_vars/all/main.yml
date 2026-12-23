@@ -14,3 +14,10 @@ loki_url: >-
   {{ 'http://' ~ hostvars[groups['logging'][0]].ansible_host ~ ':3100'
      if groups['logging'] | default([]) | length > 0 else '' }}
 alloy_loki_url: "{{ loki_url }}"
+
+# Kubernetes: nodes talk to each other, and only the proxy reaches NodePorts.
+kubeadm_control_plane: "{{ groups['k8s_control_plane'] | default([]) | first | default('') }}"
+kubeadm_node_addresses: >-
+  {{ (groups['k8s_control_plane'] | default([]) + groups['k8s_workers'] | default([]))
+     | map('extract', hostvars, 'ansible_host') | list }}
+kubeadm_nodeport_clients: "{{ groups['proxy'] | default([]) | map('extract', hostvars, 'ansible_host') | list }}"

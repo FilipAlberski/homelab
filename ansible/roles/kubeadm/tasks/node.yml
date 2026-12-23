@@ -1,0 +1,132 @@
+---
+- name: Read the installed kubelet version
+  ansible.builtin.command:
+    argv: [rpm, -q, --queryformat, "%{VERSION}", kubelet]
+  register: kubeadm_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Refuse to upgrade a node
+  ansible.builtin.assert:
+    that: kubeadm_installed.rc != 0 or kubeadm_installed.stdout == kubeadm_kubernetes_version
+    fail_msg: >-
+      kubelet {{ kubeadm_installed.stdout }} is installed. Upgrade with kubeadm first
+      (see the role README), then set kubeadm_kubernetes_version.
+
+# The kubelet does not start with swap. The logical volume stays, because the
+# kernel command line names it and the VM would wait for it at boot.
+- name: Remove swap from fstab
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^[^#\n]\S*\s+\S+\s+swap\s.*\n?'
+
+- name: Turn off swap
+  ansible.builtin.command: swapoff --all
+  when: ansible_facts.swaptotal_mb > 0
+  changed_when: true
+
+- name: Turn on routing between pods and the network
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_file: /etc/sysctl.d/90-kubernetes.conf
+    sysctl_set: true
+
+- name: Keep NetworkManager away from the Calico interfaces
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/calico.conf
+    content: |
+      [keyfile]
+      unmanaged-devices=interface-name:cali*;interface-name:vxlan.calico
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload NetworkManager
+
+# dnf imports them with the first package. rpm_key fails on Rocky Linux 10.3,
+# because gpg cannot read the newest Rocky key. Fingerprints:
+#   kubernetes: DE15 B144 86CD 377B 9E87  6E1A 2346 54DA 9A29 6436
+#   docker:     060A 61C5 1B55 8A7F 742B  77AA C52F EB6B 621E 9F35
+- name: Copy the signing keys
+  ansible.builtin.copy:
+    src: "RPM-GPG-KEY-{{ item }}"
+    dest: "/etc/pki/rpm-gpg/RPM-GPG-KEY-{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [kubernetes, docker]
+
+# Both repositories stay disabled, so the nightly updates cannot replace a
+# part of the cluster.
+- name: Add the Kubernetes repository, disabled by default
+  ansible.builtin.yum_repository:
+    name: kubernetes
+    description: Kubernetes
+    baseurl: "https://pkgs.k8s.io/core:/stable:/v{{ kubeadm_kubernetes_version | regex_search('^[0-9]+[.][0-9]+') }}/rpm/"
+    enabled: false
+    includepkgs: [kubelet, kubeadm, kubectl, cri-tools, kubernetes-cni]
+    gpgcheck: true
+    gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-kubernetes
+    repo_gpgcheck: true
+    sslverify: true
+    mode: "0644"
+
+# Rocky Linux 10 has no containerd or CRI-O package.
+- name: Add the Docker repository, disabled and limited to containerd
+  ansible.builtin.yum_repository:
+    name: docker-ce
+    description: Docker CE
+    baseurl: https://download.docker.com/linux/rhel/10/$basearch/stable
+    enabled: false
+    includepkgs: [containerd.io]
+    gpgcheck: true
+    gpgkey: file:///etc/pki/rpm-gpg/RPM-GPG-KEY-docker
+    repo_gpgcheck: true
+    sslverify: true
+    mode: "0644"
+
+- name: Install containerd and the Kubernetes packages
+  ansible.builtin.dnf:
+    name:
+      - "containerd.io-{{ kubeadm_containerd_version }}"
+      - "kubelet-{{ kubeadm_kubernetes_version }}"
+      - "kubeadm-{{ kubeadm_kubernetes_version }}"
+      - "kubectl-{{ kubeadm_kubernetes_version }}"
+      - cri-tools
+      - container-selinux
+      - diffutils   # for kubectl diff
+    enablerepo: [kubernetes, docker-ce]
+    state: present
+  notify: Restart containerd
+
+- name: Write the containerd configuration after containerd accepts it
+  ansible.builtin.template:
+    src: containerd.toml.j2
+    dest: /etc/containerd/config.toml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/bin/containerd --config %s config dump
+  notify: Restart containerd
+
+- name: Point crictl to containerd
+  ansible.builtin.copy:
+    dest: /etc/crictl.yaml
+    content: |
+      runtime-endpoint: unix:///run/containerd/containerd.sock
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Start containerd
+  ansible.builtin.systemd_service:
+    name: containerd
+    state: started
+    enabled: true
+
+# kubeadm starts it.
+- name: Start the kubelet at boot
+  ansible.builtin.systemd_service:
+    name: kubelet
+    enabled: true

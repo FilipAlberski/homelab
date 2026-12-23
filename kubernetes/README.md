@@ -1,7 +1,7 @@
 # Kubernetes
 
 Manifests for a staging copy of Envelopr, my budget app. They work on K3s or
-kubeadm.
+kubeadm. [roles/kubeadm](../ansible/roles/kubeadm/README.md) builds the cluster.
 
 ```
 client -> NGINX (proxy VM, TLS) -> node:30080 -> Traefik -> app -> PostgreSQL

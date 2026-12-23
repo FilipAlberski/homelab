@@ -55,4 +55,20 @@ vms = {
     ]
     tags = ["database"]
   }
+  k8s-cp-01 = {
+    vm_id       = 240
+    host_number = 240
+    cpu_cores   = 2
+    memory_mb   = 4096
+    disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 40 }]
+    tags        = ["kubernetes"]
+  }
+  k8s-worker-01 = {
+    vm_id       = 241
+    host_number = 241
+    cpu_cores   = 2
+    memory_mb   = 6144
+    disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 50 }]
+    tags        = ["kubernetes"]
+  }
 }

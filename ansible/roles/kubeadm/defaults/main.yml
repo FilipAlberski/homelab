@@ -1,0 +1,25 @@
+---
+# Changing the version does not upgrade a cluster, see README.md.
+kubeadm_kubernetes_version: 1.37.4
+kubeadm_containerd_version: 2.4.3
+
+# Addon manifests, pinned by checksum. Image digests are in templates/.
+kubeadm_calico_version: 3.33.1
+kubeadm_calico_checksum: sha256:3368e62807b949438842e31f46c9b6df741731b4c755d0a622dd062b2cb20495
+kubeadm_local_path_version: 0.0.39
+kubeadm_local_path_checksum: sha256:6e588dc255fea9799e13e5d34336fbd84fe1d9a9700acf61c6dd6138cc754103
+
+# Must not overlap the LAN, the VPN or each other. Fixed after the first run.
+kubeadm_pod_subnet: 10.244.0.0/16
+kubeadm_service_subnet: 10.96.0.0/16
+
+# Inventory name of the only control plane, and IPv4 addresses of all nodes.
+kubeadm_control_plane: ""
+kubeadm_node_addresses: []
+# Addresses that may use the Kubernetes API, besides the nodes.
+kubeadm_api_clients: []
+# Addresses that may use NodePorts. Everyone else is blocked by firewalld.
+kubeadm_nodeport_clients: []
+
+kubeadm_snapshot_schedule: "*-*-* 02:30:00"
+kubeadm_snapshot_keep_days: 7

@@ -1,0 +1,60 @@
+---
+# Files instead of single rules, so an address removed from the inventory is
+# also removed from the firewall.
+- name: Write the firewalld zones for nodes and pods
+  ansible.builtin.template:
+    src: "firewalld-{{ item | basename }}.j2"
+    dest: "/etc/firewalld/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - zones/k8s-nodes.xml
+    - zones/k8s-pods.xml
+    - policies/k8s-pods-out.xml
+  notify: Reload firewalld
+
+# A run that stops before its handlers leaves the files unused. Pods could then
+# not reach other nodes, although every node looks ready.
+- name: Check that firewalld has loaded them
+  ansible.builtin.command: firewall-cmd --info-policy=k8s-pods-out
+  register: kubeadm_firewalld_policy
+  changed_when: kubeadm_firewalld_policy.rc != 0
+  failed_when: false
+  notify: Reload firewalld
+
+- name: Allow the listed addresses to use the Kubernetes API
+  ansible.posix.firewalld:
+    rich_rule: >-
+      rule family="ipv4" source address="{{ item }}"
+      port port="6443" protocol="tcp" accept
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ kubeadm_api_clients }}"
+  when: inventory_hostname == kubeadm_control_plane
+
+- name: Write the NodePort rules after nft accepts them
+  ansible.builtin.template:
+    src: k8s-nodeports.nft.j2
+    dest: /etc/nftables/k8s-nodeports.nft
+    owner: root
+    group: root
+    mode: "0600"
+    validate: /usr/sbin/nft --check --file %s
+  notify: Load the NodePort rules
+
+- name: Write the service that loads the NodePort rules
+  ansible.builtin.template:
+    src: k8s-nodeports.service.j2
+    dest: /etc/systemd/system/k8s-nodeports.service
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Load the NodePort rules at every boot
+  ansible.builtin.systemd_service:
+    name: k8s-nodeports
+    state: started
+    enabled: true
+    daemon_reload: true

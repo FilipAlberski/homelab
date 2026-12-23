@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Save the etcd database. It contains every Secret, so only root may read it.
+set -euo pipefail
+umask 077
+
+dir=/var/backups/etcd
+# The etcd container sees this directory of the host.
+partial=/var/lib/etcd/snapshot.partial
+trap 'rm -f "$partial"*' EXIT
+
+etcd=$(crictl ps --quiet --state Running --name '^etcd$')
+[[ -n "$etcd" ]] || { echo "etcd is not running" >&2; exit 1; }
+
+pki=/etc/kubernetes/pki/etcd
+crictl exec "$etcd" etcdctl --endpoints=https://127.0.0.1:2379 \
+  --cacert="$pki/ca.crt" --cert="$pki/healthcheck-client.crt" --key="$pki/healthcheck-client.key" \
+  snapshot save "$partial"
+crictl exec "$etcd" etcdutl snapshot status "$partial"
+mv -Z "$partial" "$dir/etcd-$(date +%F-%H%M%S).db"
+
+# Reached only when the snapshot worked, so a failure never removes old copies.
+find "$dir" -maxdepth 1 -type f -name 'etcd-*.db' -mtime +{{ kubeadm_snapshot_keep_days - 1 }} -print -delete

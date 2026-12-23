@@ -1,0 +1,51 @@
+---
+- name: Create the addon directory
+  ansible.builtin.file:
+    path: "/etc/kubernetes/addons/{{ kubeadm_addon.name }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the pinned manifest
+  ansible.builtin.get_url:
+    url: "{{ kubeadm_addon.url }}"
+    dest: "/etc/kubernetes/addons/{{ kubeadm_addon.name }}/upstream.yaml"
+    checksum: "{{ kubeadm_addon.checksum }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write the local changes
+  ansible.builtin.template:
+    src: "{{ kubeadm_addon.name }}.yaml.j2"
+    dest: "/etc/kubernetes/addons/{{ kubeadm_addon.name }}/kustomization.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+
+# Fails too when something does not exist yet, which also means "apply".
+- name: Compare the addon with the cluster
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - diff
+      - --server-side
+      - --force-conflicts
+      - "--kustomize=/etc/kubernetes/addons/{{ kubeadm_addon.name }}"
+  register: kubeadm_addon_diff
+  changed_when: false
+  failed_when: false
+
+- name: Apply the addon
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - apply
+      - --server-side
+      - --force-conflicts
+      - "--kustomize=/etc/kubernetes/addons/{{ kubeadm_addon.name }}"
+  when: kubeadm_addon_diff.rc | default(0) != 0
+  changed_when: true

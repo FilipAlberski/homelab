@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Take an etcd snapshot every day
+
+[Timer]
+OnCalendar={{ kubeadm_snapshot_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

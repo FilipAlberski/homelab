@@ -30,7 +30,7 @@
 | Keep a copy of the backups in another place and restore from it | Planned |
 | **Next** | |
 | Write and test staging manifests for Traefik and Argo CD in a local cluster | Done |
-| Build a small Kubernetes cluster with kubeadm | In progress, the VMs are ready |
+| Build a small Kubernetes cluster with kubeadm | Done |
 | Deploy one application to staging with Argo CD, by image digest | Planned |
 | Test a small AWS setup | Code ready, not deployed |
 | Try SOPS, image signing and admission policies | Planned |

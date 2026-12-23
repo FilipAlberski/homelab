@@ -1,0 +1,72 @@
+---
+- name: Look for an earlier join
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+  register: kubeadm_files
+  loop:
+    - /etc/kubernetes/kubelet.conf
+    - /etc/kubernetes/bootstrap-kubelet.conf
+    - /etc/kubernetes/pki/ca.crt
+
+- name: Ask the control plane about this node
+  ansible.builtin.command:
+    argv: [kubectl, --kubeconfig=/etc/kubernetes/admin.conf, get, node, "{{ inventory_hostname }}", --ignore-not-found, --output=name]
+  delegate_to: "{{ kubeadm_control_plane }}"
+  register: kubeadm_node
+  changed_when: false
+
+- name: Stop when the node and the cluster disagree
+  ansible.builtin.assert:
+    that: kubeadm_files.results[0].stat.exists if kubeadm_node.stdout | length > 0 else not kubeadm_has_files
+    fail_msg: >-
+      {{ 'This host has files from an earlier kubeadm join, but the cluster does not know it.'
+         if kubeadm_has_files else 'The cluster already has a node with this name, but this host never joined.' }}
+      The cluster was not changed. See "When a run stops" in the role README.
+  vars:
+    kubeadm_has_files: "{{ kubeadm_files.results | selectattr('stat.exists') | length > 0 }}"
+  when: not ansible_check_mode
+
+- name: Join the cluster
+  when:
+    - not ansible_check_mode
+    - kubeadm_node.stdout | length == 0
+  vars:
+    # kubeadm join ADDRESS --token TOKEN --discovery-token-ca-cert-hash HASH
+    kubeadm_token: "{{ kubeadm_join_command.stdout.split()[4] }}"
+    kubeadm_ca_hash: "{{ kubeadm_join_command.stdout.split()[6] }}"
+  block:
+    - name: Create a token for this join
+      ansible.builtin.command: kubeadm token create --ttl 10m --print-join-command
+      delegate_to: "{{ kubeadm_control_plane }}"
+      register: kubeadm_join_command
+      changed_when: true
+      no_log: true
+
+    # Standard input keeps the token out of files and the process list.
+    - name: Run kubeadm join
+      ansible.builtin.command:
+        argv: [kubeadm, join, --config=/dev/stdin]
+        stdin: "{{ lookup('ansible.builtin.template', 'join.yml.j2') }}"
+      register: kubeadm_join
+      changed_when: true
+      failed_when: false
+      no_log: true
+
+    - name: Show why the join failed, without the token
+      ansible.builtin.fail:
+        msg: "{{ (kubeadm_join.stdout ~ '\n' ~ kubeadm_join.stderr) | replace(kubeadm_token, '[removed]') }}"
+      when: kubeadm_join.rc != 0
+  always:
+    - name: Delete the token
+      ansible.builtin.command:
+        argv: [kubeadm, token, delete, "{{ kubeadm_token.split('.')[0] }}"]
+      delegate_to: "{{ kubeadm_control_plane }}"
+      changed_when: true
+      no_log: true
+
+- name: Wait until the pod network works on this node
+  ansible.builtin.command:
+    argv: [kubectl, --kubeconfig=/etc/kubernetes/admin.conf, wait, --for=condition=Ready, "node/{{ inventory_hostname }}", --timeout=300s]
+  delegate_to: "{{ kubeadm_control_plane }}"
+  changed_when: false
