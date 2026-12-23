@@ -117,6 +117,7 @@ ansible/
   roles/                   one role per service, each with a README
   molecule/                role tests in containers
 kubernetes/                Envelopr, Traefik and the staging Argo CD example
+scripts/                   Extra Prometheus metrics for the Proxmox host
 tests/                     offline tests and restore scripts
 docs/                      overviews, runbooks and the roadmap
 ```

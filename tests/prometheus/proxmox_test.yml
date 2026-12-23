@@ -1,0 +1,86 @@
+---
+rule_files: [../../ansible/roles/prometheus/files/rules/proxmox.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: storage problems
+    interval: 1m
+    input_series:
+      - series: node_zfs_zpool_state{instance="pve", zpool="tank", state="online"}
+        values: 1x5 0x20
+      - series: node_zfs_zpool_state{instance="pve", zpool="tank", state="degraded"}
+        values: 0x5 1x20
+      - series: homelab_thinpool_used_ratio{instance="pve", pool="pve/data", kind="data"}
+        values: 0.85x25
+      - series: homelab_thinpool_used_ratio{instance="pve", pool="pve/data", kind="metadata"}
+        values: 0.1x25
+      - series: homelab_disk_healthy{instance="pve", disk="GOOD 0001"}
+        values: 1x25
+      - series: homelab_disk_bad_sectors{instance="pve", disk="GOOD 0001"}
+        values: 0x25
+      - series: homelab_disk_healthy{instance="pve", disk="OLD 0002"}
+        values: 1x25
+      - series: homelab_disk_bad_sectors{instance="pve", disk="OLD 0002"}
+        values: 8x25
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ZfsPoolUnhealthy
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: ZfsPoolUnhealthy
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: pve, zpool: tank, state: online }
+            exp_annotations:
+              description: 'ZFS pool tank on pve is not healthy. Check: zpool status tank'
+      - eval_time: 20m
+        alertname: ThinPoolFilling
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: pve, pool: pve/data, kind: data }
+            exp_annotations:
+              description: Thin pool pve/data on pve has used 85% of its data space.
+      - eval_time: 5m
+        alertname: DiskFailing
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: pve, disk: OLD 0002 }
+            exp_annotations:
+              description: Disk OLD 0002 in pve fails its SMART check or has bad sectors. Check the backups and plan a new disk.
+
+  - name: only a VM that should run
+    interval: 1m
+    input_series:
+      - series: homelab_vm_running{instance="pve", vm="app-01", vmid="130"}
+        values: 0x20
+      - series: homelab_vm_onboot{instance="pve", vm="app-01", vmid="130"}
+        values: 1x20
+      - series: homelab_vm_running{instance="pve", vm="old-01", vmid="141"}
+        values: 0x20
+      - series: homelab_vm_onboot{instance="pve", vm="old-01", vmid="141"}
+        values: 0x20
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: VmNotRunning
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: VmNotRunning
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: pve, vm: app-01, vmid: "130" }
+            exp_annotations:
+              description: VM app-01 is off, but it should start with pve.
+
+  - name: the script stops writing
+    interval: 1m
+    input_series:
+      - series: up{job="proxmox", instance="pve"}
+        values: 1x60
+      - series: homelab_proxmox_metrics_timestamp_seconds{instance="pve"}
+        values: 0+60x10 600x50
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ProxmoxMetricsStale
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: ProxmoxMetricsStale
+        exp_alerts:
+          - exp_labels: { severity: warning, job: proxmox, instance: pve }
+            exp_annotations:
+              description: 'No fresh Proxmox metrics from pve. Check: systemctl status homelab-proxmox-metrics'

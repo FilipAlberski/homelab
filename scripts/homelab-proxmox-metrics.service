@@ -1,0 +1,8 @@
+[Unit]
+Description=Write Proxmox metrics for Prometheus
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-proxmox-metrics
+Nice=10
+TimeoutStartSec=5min
