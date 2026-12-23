@@ -1,5 +1,6 @@
 ---
-# Runs for every monitored host, so it also works with --limit.
+# Runs for every monitored host. Prometheus has to know the host first, so a new
+# one needs the monitoring server in --limit, too.
 - name: Ask Prometheus whether it can scrape this host
   ansible.builtin.uri:
     url: "http://{{ prometheus_listen_address }}/api/v1/query?query={{ prometheus_up_query | urlencode }}"

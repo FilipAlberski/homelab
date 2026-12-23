@@ -29,6 +29,30 @@ use lab. Keep existing services online until the replacement passes its tests.
    Query the new DNS server directly from a client and compare the answer with
    the intended proxy address before switching any clients.
 
+## Add one VM later
+
+Prometheus and Loki have to learn about the new VM, so include them:
+
+```sh
+make site ENV=prod SITE_OPTIONS="--limit app-01,monitoring-01,logging-01"
+```
+
+## Build everything from zero
+
+The first runs stop when a secret is missing. That is expected. Each command
+copies one secret from 1Password, and the next run continues:
+
+```sh
+make acme-secret ENV=prod HOST=proxy-01            # only with certbot_enabled
+make site ENV=prod                                 # stops at the Telegram token
+make alertmanager-secret ENV=prod HOST=monitoring-01
+make site ENV=prod                                 # stops at the Grafana password
+make grafana-secret ENV=prod HOST=monitoring-01
+make site ENV=prod
+```
+
+## Go back
+
 To roll back a cutover, point clients back to the previous server. Keep both
 VMs until recovery is verified. For a separately approved removal, delete only
 the new VM entry, review a fresh plan for exactly one destroy, then apply it

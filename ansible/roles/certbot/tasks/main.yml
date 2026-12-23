@@ -20,6 +20,8 @@
 
 - name: Sync the Cloudflare token only on explicit request
   ansible.builtin.import_tasks: secret.yml
+  # A tag on the whole play would also select this task, so ask for its own tag.
+  when: "'acme_secret' in ansible_run_tags"
   tags: [never, acme_secret]
 
 - name: Read the credentials file state

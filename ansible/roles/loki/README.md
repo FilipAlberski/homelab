@@ -6,7 +6,8 @@ watch the disk of this host.
 
 Loki has no login and uses plain HTTP. firewalld accepts only
 `loki_clients`, which this repo fills with every managed host. Any of them can
-therefore read all logs. Deleting over HTTP is turned off.
+therefore read all logs, send lines under the name of another host, and ask
+Loki to shut down. systemd starts it again. Deleting over HTTP is turned off.
 
 Add a host to the `logging` group and run `make site` without `--limit`. That
 installs Loki here, Alloy on every host, and the data source and the **Logs**
