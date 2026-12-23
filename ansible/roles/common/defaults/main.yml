@@ -20,3 +20,6 @@ common_kdump_enabled: null
 # LVM partition with the root volume, e.g. /dev/sda3. Set it on hosts whose disk is
 # larger than the template to grow the root filesystem. Empty leaves the disk alone.
 common_root_partition: ""
+
+# Accounts that may log in over SSH besides admin_users.
+common_ssh_extra_users: []

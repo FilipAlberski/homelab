@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Managed by Ansible. Print all finished dumps as one tar archive.
+set -euo pipefail
+cd /var/lib/pgsql/backups
+shopt -s nullglob
+files=(*.dump roles-*.sql)
+[[ ${#files[@]} -gt 0 ]] || { echo "No dumps found" >&2; exit 1; }
+exec tar --create --file=- -- "${files[@]}"

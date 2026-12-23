@@ -76,6 +76,13 @@ all:
           hosts:
             db-01:
               ansible_host: 192.0.2.232
+        mgmt:
+          vars:
+            # Encrypted copies in object storage, see roles/offsite_backup/README.md
+            offsite_backup_enabled: false
+          hosts:
+            mgmt-01:
+              ansible_host: 192.0.2.201
         # Kubernetes, see roles/kubeadm/README.md
         k8s_control_plane:
           vars:

@@ -12,6 +12,14 @@ ssh_public_keys = ["ssh-ed25519 AAAA... operator@workstation"]
 
 # Pick a VMID and host_number that are free on your node and network.
 vms = {
+  mgmt-01 = {
+    vm_id       = 201
+    host_number = 201
+    cpu_cores   = 1
+    memory_mb   = 2048
+    disks       = [{ datastore_id = "local-lvm", interface = "scsi0", size_gb = 20 }]
+    tags        = ["mgmt"]
+  }
   dns-01 = {
     vm_id       = 210
     host_number = 210

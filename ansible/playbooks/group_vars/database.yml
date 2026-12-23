@@ -4,3 +4,6 @@ postgresql_exporter_clients: "{{ groups['monitoring'] | default([]) | map('extra
 
 # node_exporter publishes what the dump job wrote on the database server.
 node_exporter_textfile_dirs: "{{ ['/var/lib/postgresql-dump-metrics'] if postgresql_metrics_enabled | default(false) else [] }}"
+
+# The backup server logs in as dump-reader and can only read the dumps.
+common_ssh_extra_users: "{{ ['dump-reader'] if groups['mgmt'] | default([]) | length > 0 else [] }}"

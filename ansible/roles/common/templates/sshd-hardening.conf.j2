@@ -4,7 +4,7 @@ PermitRootLogin no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PubkeyAuthentication yes
-AllowUsers {{ admin_users | map(attribute='name') | join(' ') }}
+AllowUsers {{ (admin_users | map(attribute='name') | list + common_ssh_extra_users) | join(' ') }}
 MaxAuthTries 3
 LoginGraceTime 30
 X11Forwarding no

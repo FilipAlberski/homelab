@@ -1,0 +1,97 @@
+---
+- name: Copy the storage key only on explicit request
+  ansible.builtin.import_tasks: secret.yml
+  # A tag on the whole play would also select this task, so ask for its own tag.
+  when: "'offsite_secret' in ansible_run_tags"
+  tags: [never, offsite_secret]
+
+- name: Enable EPEL
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+
+- name: Install restic
+  ansible.builtin.dnf:
+    name: restic
+    state: present
+
+- name: Create the backup user with its own SSH key
+  ansible.builtin.user:
+    name: offsite
+    system: true
+    create_home: true
+    home: /home/offsite
+    shell: /bin/bash
+    password: "!"
+    generate_ssh_key: true
+    ssh_key_type: ed25519
+    ssh_key_file: .ssh/id_ed25519
+  register: offsite_backup_user
+
+# node_exporter reads only the metrics.
+- name: Create the data directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: offsite
+    group: offsite
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /var/lib/offsite-backup, mode: "0711" }
+    - { path: /var/lib/offsite-backup/inbox, mode: "0700" }
+    - { path: /var/lib/offsite-backup/state, mode: "0700" }
+    - { path: /var/lib/offsite-backup/metrics, mode: "0755" }
+
+- name: Install the scripts
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/usr/local/bin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+    validate: bash -n %s
+  loop: [offsite-restic, offsite-backup, offsite-receive]
+
+- name: Accept files from the sending computer
+  ansible.posix.authorized_key:
+    user: offsite
+    key: "{{ offsite_backup_sender_key }}"
+    key_options: restrict,command="/usr/local/bin/offsite-receive"
+    exclusive: true
+  when:
+    - offsite_backup_sender_key | length > 0
+    # The first check run has no user yet.
+    - not ansible_check_mode or offsite_backup_user is not changed
+
+- name: Allow reading the dumps on the database server
+  ansible.builtin.include_tasks: database.yml
+  when: not ansible_check_mode or offsite_backup_user is not changed
+
+- name: Read the credentials file state
+  ansible.builtin.stat:
+    path: /etc/offsite-backup/env
+  register: offsite_backup_env
+
+- name: Require the credentials
+  ansible.builtin.assert:
+    that: offsite_backup_env.stat.exists
+    fail_msg: "Run: make offsite-secret ENV=<env> HOST={{ inventory_hostname }}"
+  when: not ansible_check_mode
+
+- name: Install the backup service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [offsite-backup.service, offsite-backup.timer]
+  register: offsite_backup_units
+
+- name: Run the backup every day
+  ansible.builtin.systemd_service:
+    name: offsite-backup.timer
+    state: "{{ 'restarted' if offsite_backup_units is changed else 'started' }}"
+    enabled: true
+    daemon_reload: true
+  when: not ansible_check_mode

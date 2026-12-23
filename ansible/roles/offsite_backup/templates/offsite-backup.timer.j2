@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Daily off-site backup
+
+[Timer]
+OnCalendar={{ offsite_backup_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,16 @@
+---
+# 1Password item with the storage key: username, password, bucket and endpoint.
+offsite_backup_key_item: ""
+# Password that encrypts the copies. Without it nobody can read them.
+offsite_backup_password_ref: ""
+
+offsite_backup_schedule: "*-*-* 07:15"
+offsite_backup_keep_daily: 7
+offsite_backup_keep_weekly: 4
+offsite_backup_keep_monthly: 6
+
+# Inventory name of the PostgreSQL server whose dumps are copied.
+offsite_backup_database_host: ""
+
+# Public key of the computer that sends its files. Empty turns this off.
+offsite_backup_sender_key: ""

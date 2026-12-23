@@ -6,7 +6,7 @@ My home lab on one Proxmox node, kept as code. Terraform creates Rocky Linux
 VMs and Ansible configures everything inside them. I run it at home and learn
 DevOps on it.
 
-Five VMs managed from this repository run services:
+Six VMs managed from this repository run services:
 
 | VM | Runs | Used for |
 |---|---|---|
@@ -15,6 +15,7 @@ Five VMs managed from this repository run services:
 | `monitoring-01` | Prometheus, Alertmanager, blackbox_exporter, Grafana | Metrics, probes, dashboards, alerts to Telegram |
 | `logging-01` | Loki | Logs of every managed VM, sent by Alloy |
 | `db-01` | PostgreSQL | Envelopr data and daily dumps |
+| `mgmt-01` | restic | Encrypted [off-site copies](ansible/roles/offsite_backup/README.md) of the dumps and my files |
 
 Three more VMs, `k8s-cp-01`, `k8s-worker-01` and `k8s-worker-02`, form a small
 [Kubernetes cluster](ansible/roles/kubeadm/README.md). It runs two copies of

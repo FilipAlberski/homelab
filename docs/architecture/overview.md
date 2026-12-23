@@ -55,8 +55,11 @@ node goes down, no alert is sent.
 - **VMs:** a script on the Proxmox node backs up a fixed list of VMs to two
   disks and compares checksums. A new VM has to be added to the list by hand.
 - **Databases:** `db-01` also dumps every database once a day and keeps 14 days.
-- **Terraform state:** it is only on my computer and needs its own copy.
+- **Off-site:** `mgmt-01` sends the dumps and my files, with the Terraform state,
+  to object storage every day. They are [encrypted](../../ansible/roles/offsite_backup/README.md)
+  before they leave the lab.
 
-All copies are in the same place as the server, so they do not help after a fire
-or theft. A dump restore is tested. A restore of a whole VM is
+The VM backups are in the same place as the server. After a fire or theft I would
+build the VMs again from this repository and load the off-site data. Loading a
+dump from the off-site copy is tested. A restore of a whole VM is
 [prepared](../runbooks/restore-vm.md), but not done yet.
