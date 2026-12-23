@@ -11,6 +11,7 @@
   ansible.builtin.import_tasks: node.yml
 
 - name: Restrict access with firewalld
+  tags: [kubeadm_firewall]
   ansible.builtin.import_tasks: firewall.yml
 
 - name: Apply changes before kubeadm runs

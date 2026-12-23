@@ -8,6 +8,12 @@
       - (item.upstream is defined) != (item.redirect is defined)
       - item.upstream is not defined or item.upstream is match('^https?://[a-z0-9.-]+(:[0-9]{1,5})?(/.*)?$')
       - item.upstream is not defined or item.upstream is not search('//(192[.]0[.]2|198[.]51[.]100|203[.]0[.]113)[.]')
+      - >-
+        item.upstream_peer is not defined or
+        (item.upstream is defined and item.upstream_peer != item.upstream and
+         item.upstream is match('^http://[a-z0-9.-]+:[0-9]{1,5}$') and
+         item.upstream_peer is match('^http://[a-z0-9.-]+:[0-9]{1,5}$') and
+         item.upstream_peer is not search('//(192[.]0[.]2|198[.]51[.]100|203[.]0[.]113)[.]'))
       - item.redirect is not defined or item.redirect is match('^https?://[a-z0-9.-]+(:[0-9]{1,5})?$')
       - item.redirect is not defined or (item.keys() | difference(['name', 'redirect']) | length == 0)
       - item.tls | default(false) is boolean

@@ -17,7 +17,7 @@
 | 3000 (Grafana) | `proxy-01` |
 | 9100 (host metrics), 9187 (PostgreSQL metrics) | `monitoring-01` |
 | 3100 (Loki) | Managed VMs |
-| 5432 on `db-01` | Clients listed for each database, none yet |
+| 5432 on `db-01` | Listed clients only, including both Kubernetes workers over TLS |
 | 6443 on `k8s-cp-01` (Kubernetes API) | Cluster nodes and `kubeadm_api_clients` |
 | 30000-32767 on cluster nodes (NodePorts) | `proxy-01` |
 

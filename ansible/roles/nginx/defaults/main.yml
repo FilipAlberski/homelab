@@ -4,6 +4,7 @@
 #   { name: app.example, upstream: http://192.0.2.20:3000 }
 #   { name: old.lab.example, redirect: https://app.example }
 # Optional keys for proxied sites:
+#   upstream_peer: http://10.20.0.21:30080  second HTTP backend, no path on either URL
 #   tls: true              serve over HTTPS, HTTP answers with 301
 #   max_body: 10m          largest request body (client_max_body_size)
 #   read_timeout: 180s     longest pause while the upstream answers

@@ -1,5 +1,8 @@
 # Deploy staging
 
+Use a separate cluster for this example. Its Traefik Application would
+replace the production controller and stop routing production traffic.
+
 Puts the staging copy of Envelopr on the Kubernetes cluster. Argo CD reads the
 manifests from `main`, so merge changes first. How the parts fit together is in
 [kubernetes/README.md](../../kubernetes/README.md).
@@ -18,7 +21,7 @@ in `kubernetes/apps/envelopr/overlays/staging/kustomization.yaml` and merge:
 
 ```sh
 docker buildx imagetools inspect \
-  ghcr.io/filipalberski/envelopr:sha-<full commit> --format '{{.Manifest.Digest}}'
+  'ghcr.io/filipalberski/envelopr:sha-<full-commit>' --format '{{.Manifest.Digest}}'
 ```
 
 ## 2. Platform
@@ -52,14 +55,86 @@ sed -e 's/192\.0\.2\.11/<proxy-ip>/' \
     -e 's/envelopr-staging\.example\.com/envelopr-staging.<domain>/' \
     kubernetes/argocd/apps.example.yaml > kubernetes/argocd/apps.yaml
 grep -nE '192\.0\.2\.|example\.com' kubernetes/argocd/apps.yaml
-kubectl apply -f kubernetes/argocd/apps.yaml
-kubectl -n argocd wait application --all \
-  --for=jsonpath='{.status.health.status}'=Healthy --timeout=600s
 ```
 
-On the first start the app may restart until PostgreSQL is ready.
+Replace both placeholders before applying. On the first start the app may
+restart until PostgreSQL is ready.
 
-## 5. Name and proxy
+```sh
+kubectl apply -f kubernetes/argocd/apps.yaml
+```
+
+Run the [rollout check](#rollout-check) before adding the DNS record.
+
+### Rollout check
+
+Run this from the repository root. Check that the commit and digest printed
+for `origin/main` match the release you want. An earlier rollout can still
+show as successful while Argo CD is fetching the change.
+
+```sh
+git fetch origin main &&
+git rev-parse origin/main &&
+git show origin/main:kubernetes/apps/envelopr/overlays/staging/kustomization.yaml | grep 'digest:'
+```
+
+```sh
+kubectl -n argocd get applications traefik envelopr-staging \
+  -o custom-columns=NAME:.metadata.name,COMMIT:.status.sync.revision,SYNC:.status.sync.status,HEALTH:.status.health.status
+```
+
+Wait until both rows show that commit, `Synced` and `Healthy`. Then check
+that the rollout finishes and the image ends in the expected `@sha256:…`.
+
+```sh
+kubectl -n envelopr-staging rollout status deployment/envelopr --timeout=300s &&
+kubectl -n envelopr-staging get deployment envelopr \
+  -o jsonpath='{.spec.template.spec.containers[?(@.name=="envelopr")].image}{"\n"}'
+```
+
+## 5. Demo data
+
+The first account becomes admin. Keep staging off DNS and NGINX until setup
+succeeds. Forward the service to your machine only and leave this running:
+
+```sh
+kubectl -n envelopr-staging port-forward --address 127.0.0.1 service/envelopr 13000:80
+```
+
+In another terminal, open the Envelopr checkout with Node from `.nvmrc`.
+Check the homelab vault for `envelopr-staging-demo`. If absent, generate a
+32-character password there for `demo@example.com`. Stop on a vault error
+or duplicate items.
+
+Make a local copy of `apps/api/scripts/seed-demo.ts` called `seed-local.ts`.
+Keep the HTTPS origin for the request headers. Change these lines in the copy:
+
+```diff
+-import { randomBytes } from "node:crypto";
++import { execFileSync } from "node:child_process";
+-  const response = await fetch(`${origin}${path}`, {
++  const response = await fetch(`http://127.0.0.1:13000${path}`, {
++    redirect: "error",
+-const password = randomBytes(12).toString("base64url");
++const password = execFileSync("op", ["read", "--no-newline",
++  "op://homelab/envelopr-staging-demo/password"], { encoding: "utf8" });
+-console.log(`Demo budget created at ${origin}\nEmail:    ${email}\nPassword: ${password}`);
++console.log("Demo budget created");
+```
+
+Use the staging URL from `apps.yaml`:
+
+```sh
+node seed-local.ts 'https://envelopr-staging.<domain>' &&
+curl -fsS http://127.0.0.1:13000/api/instance |
+  jq -e '.needsSetup == false and .allowRegistration == false'
+```
+
+Proceed only after both checks pass. If setup failed after registration,
+the account may already exist. Keep the route closed and check the app logs.
+Stop the port forward with Ctrl-C and discard the local copy.
+
+## 6. Name and proxy
 
 Only when the app is healthy, because `make site` checks every service. Add this
 to `web_services` in the private inventory and run `make site ENV=prod`:
@@ -76,28 +151,11 @@ to `web_services` in the private inventory and run `make site ENV=prod`:
 While staging is down, `make site` reports a failed check on the proxy. Remove
 the entry if the cluster stays off for longer.
 
-## 6. Demo data
-
-Do this right away: the first visitor of an empty instance becomes its admin.
-In a clone of the Envelopr repository, with the Node.js version from `.nvmrc`:
-
-```sh
-set -o pipefail
-node apps/api/scripts/seed-demo.ts https://envelopr-staging.<domain> |
-  jq -Rs 'capture("Password: (?<p>\\S+)") | {title: "envelopr-staging-demo", category: "LOGIN", fields: [
-    {id: "username", type: "STRING", purpose: "USERNAME", label: "username", value: "demo@example.com"},
-    {id: "password", type: "CONCEALED", purpose: "PASSWORD", label: "password", value: .p}]}' |
-  op item create --vault=homelab - >/dev/null
-```
-
-The password goes straight to 1Password. If that step failed, set a new one with
-`kubectl -n envelopr-staging exec -it deploy/envelopr -- envelopr reset-password demo@example.com`.
-
 ## 7. Check
 
 ```sh
-curl -i https://envelopr-staging.<domain>/healthz   # 200 {"status":"ok"}
-curl -m 5 http://<worker-ip>:30080/                 # must time out
+curl -i 'https://envelopr-staging.<domain>/healthz'   # 200 {"status":"ok"}
+curl -m 5 'http://<worker-ip>:30080/'                 # must time out
 kubectl -n envelopr-staging get pods,ingress
 ```
 
@@ -115,23 +173,25 @@ Change the digest and merge. Argo CD checks Git every few minutes, or at once
 after:
 
 ```sh
-kubectl -n argocd annotate application envelopr-staging argocd.argoproj.io/refresh=normal
-kubectl -n envelopr-staging rollout status deployment/envelopr
+kubectl -n argocd annotate application envelopr-staging argocd.argoproj.io/refresh=normal --overwrite
 ```
+
+Repeat the [rollout check](#rollout-check) and step 7.
 
 A version that never becomes ready does not replace the old pod, so the site
 keeps working. The application turns `Degraded` after 5 minutes. To see why:
 
 ```sh
 kubectl -n envelopr-staging get pods
-kubectl -n envelopr-staging describe pod <new pod>   # the image cannot be pulled
-kubectl -n envelopr-staging logs <new pod>           # the app stops
+kubectl -n envelopr-staging describe pod '<new-pod-name>'   # the image cannot be pulled
+kubectl -n envelopr-staging logs '<new-pod-name>'           # the app stops
 ```
 
-Go back with `git revert` of the digest change and merge. Do not use
-`kubectl rollout undo`: Argo CD sets the version from Git again. A revert does
-not undo database migrations, so the older version must work with the newer
-schema.
+Before going back, check that the older version works with the current
+database schema. Reverting the image leaves migrations in place. Argo CD
+follows Git, so revert the digest change with `git revert` and merge.
+Repeat the [rollout check](#rollout-check) with the new commit and the old
+digest, then repeat step 7.
 
 ## Remove
 

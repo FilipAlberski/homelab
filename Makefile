@@ -137,7 +137,8 @@ KUBECONFORM := docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf
 
 .PHONY: k8s-validate
 k8s-validate: ## Build the Kubernetes manifests and check them against schemas (needs kubectl, Docker and Internet)
-	@set -eo pipefail; for dir in platform/argocd platform/traefik apps/envelopr/overlays/staging; do \
+	@set -eo pipefail; for dir in platform/argocd platform/traefik platform/traefik-prod \
+	  apps/envelopr/overlays/staging apps/envelopr/overlays/prod apps/envelopr/overlays/prod-two-workers; do \
 	  echo "validate kubernetes/$$dir"; \
 	  kubectl kustomize "kubernetes/$$dir" | $(KUBECONFORM); \
 	done

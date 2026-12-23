@@ -11,14 +11,14 @@ Five VMs managed from this repository run services:
 | VM | Runs | Used for |
 |---|---|---|
 | `dns-01` | BIND9 | Local names for VPN clients |
-| `proxy-01` | NGINX, Certbot | HTTPS for Grafana and one application on an older, hand-managed VM |
+| `proxy-01` | NGINX, Certbot | HTTPS for Grafana and Envelopr |
 | `monitoring-01` | Prometheus, Alertmanager, blackbox_exporter, Grafana | Metrics, probes, dashboards, alerts to Telegram |
 | `logging-01` | Loki | Logs of every managed VM, sent by Alloy |
-| `db-01` | PostgreSQL | Ready with daily dumps, but no application uses it yet |
+| `db-01` | PostgreSQL | Envelopr data and daily dumps |
 
-Two more VMs, `k8s-cp-01` and `k8s-worker-01`, form a small
-[Kubernetes cluster](ansible/roles/kubeadm/README.md). No application runs on it
-yet. AWS and a restore of a whole VM are not done. The
+Three more VMs, `k8s-cp-01`, `k8s-worker-01` and `k8s-worker-02`, form a small
+[Kubernetes cluster](ansible/roles/kubeadm/README.md). It runs two copies of
+[Envelopr](kubernetes/README.md#production) behind Traefik, one on each worker. AWS and a restore of a whole VM are not done. The
 [roadmap](docs/roadmap.md) shows the status of each step.
 
 ## Architecture
@@ -39,7 +39,7 @@ flowchart LR
   CLIENT[VPN client] -->|1. asks for a name| DNS[dns-01]
   CLIENT -->|2. HTTPS| PROXY[proxy-01]
   PROXY --> GRAFANA[Grafana on monitoring-01]
-  PROXY --> APP[Application on an older VM]
+  PROXY --> TRAEFIK[Traefik] --> APP[Envelopr] -->|TLS| DB[PostgreSQL on db-01]
 ```
 
 More detail: [layers, monitoring and backups](docs/architecture/overview.md),
@@ -116,7 +116,7 @@ ansible/
   playbooks/site.yml       which roles run on which hosts
   roles/                   one role per service, each with a README
   molecule/                role tests in containers
-kubernetes/                staging manifests for Traefik, Argo CD and one app
+kubernetes/                Envelopr, Traefik and the staging Argo CD example
 tests/                     offline tests and restore scripts
 docs/                      overviews, runbooks and the roadmap
 ```
