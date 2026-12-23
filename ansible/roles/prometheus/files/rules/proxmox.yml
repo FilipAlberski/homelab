@@ -1,0 +1,53 @@
+---
+# homelab_* metrics come from scripts/proxmox-metrics.py on the Proxmox host.
+groups:
+  - name: proxmox
+    rules:
+      - alert: ZfsPoolUnhealthy
+        expr: node_zfs_zpool_state{state="online"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          description: 'ZFS pool {{ $labels.zpool }} on {{ $labels.instance }} is not healthy. Check: zpool status {{ $labels.zpool }}'
+
+      # VMs pause or lose writes when a thin pool is full.
+      - alert: ThinPoolFilling
+        expr: homelab_thinpool_used_ratio > 0.8
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          description: 'Thin pool {{ $labels.pool }} on {{ $labels.instance }} has used {{ $value | humanizePercentage }} of its {{ $labels.kind }} space.'
+
+      - alert: DiskFailing
+        expr: homelab_disk_healthy == 0 or homelab_disk_bad_sectors > 0
+        labels:
+          severity: critical
+        annotations:
+          description: 'Disk {{ $labels.disk }} in {{ $labels.instance }} fails its SMART check or has bad sectors. Check the backups and plan a new disk.'
+
+      - alert: DiskWorn
+        expr: homelab_disk_wear_ratio > 0.8
+        labels:
+          severity: warning
+        annotations:
+          description: 'Disk {{ $labels.disk }} in {{ $labels.instance }} has used {{ $value | humanizePercentage }} of its rated life.'
+
+      - alert: VmNotRunning
+        expr: homelab_vm_running == 0 and homelab_vm_onboot == 1
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          description: 'VM {{ $labels.vm }} is off, but it should start with {{ $labels.instance }}.'
+
+      - alert: ProxmoxMetricsStale
+        expr: |
+          up{job="proxmox"} == 1
+            unless on (instance) (time() - homelab_proxmox_metrics_timestamp_seconds < 900)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          description: 'No fresh Proxmox metrics from {{ $labels.instance }}. Check: systemctl status homelab-proxmox-metrics'
