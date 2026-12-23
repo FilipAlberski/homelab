@@ -1,0 +1,6 @@
+---
+# Accepted Trivy findings. Give the id, the exact paths and the reason in a comment.
+misconfigurations:
+  # systemd in the test container needs root.
+  - id: DS-0002
+    paths: ["ansible/molecule/Dockerfile"]

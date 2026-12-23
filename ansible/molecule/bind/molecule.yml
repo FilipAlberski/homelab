@@ -1,0 +1,18 @@
+---
+provisioner:
+  inventory:
+    group_vars:
+      server:
+        bind_zone: lab.example
+        bind_clients: [localhost, 172.16.0.0/12, 192.168.0.0/16]
+        bind_records:
+          - { name: app, type: A, value: 10.20.0.20 }
+          - { name: test, type: A, value: 10.20.0.21, rpz: false }
+        # A real domain is needed here: the role checks that the names do not
+        # exist publicly and that the rest of the domain still resolves.
+        bind_rpz_domains: [rockylinux.org]
+        bind_extra_zones:
+          - name: hosts.example
+            records:
+              - { name: dns-01, type: A, value: 10.20.0.10 }
+              - { name: _ldap._tcp, type: SRV, value: "0 100 389 dns-01.hosts.example." }

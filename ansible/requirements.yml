@@ -6,3 +6,6 @@ collections:
     version: "14.0.1"
   - name: community.postgresql
     version: "5.1.5"
+  # Only for the Molecule tests.
+  - name: community.docker
+    version: "5.4.2"

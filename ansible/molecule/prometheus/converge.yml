@@ -1,0 +1,10 @@
+---
+- name: Install Prometheus
+  hosts: server
+  roles:
+    - prometheus
+
+- name: Export metrics from both machines
+  hosts: containers
+  roles:
+    - node_exporter

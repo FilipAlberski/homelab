@@ -14,6 +14,7 @@ server. The first existing service now runs behind NGINX.
 | Move existing services behind NGINX | In progress |
 | Create the DNS record and the proxy site from one service entry | Done |
 | Run Terraform and Ansible checks on pull requests | Done |
+| Run the main roles in containers and scan pull requests | Done |
 | Provision an isolated CI runner | Planned |
 | Build, scan and release one application by image digest | Planned |
 | Collect host metrics with Prometheus | Done |
