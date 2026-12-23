@@ -4,8 +4,9 @@
 groups:
   - name: blackbox
     rules:
+      # A service with alert: false in web_services is probed without alerts.
       - alert: ServiceDown
-        expr: probe_success{job="blackbox-http"} == 0
+        expr: probe_success{job="blackbox-http", alert!="false"} == 0
         for: 2m
         labels:
           severity: critical
@@ -20,7 +21,7 @@ groups:
       # outage already reported by ServiceDown is left out.
       - alert: ServiceUnstable
         expr: |
-          avg_over_time(probe_success{job="blackbox-http"}[15m]) < 0.9
+          avg_over_time(probe_success{job="blackbox-http", alert!="false"}[15m]) < 0.9
             unless on(instance) max_over_time(ALERTS{alertname="ServiceDown", alertstate="firing"}[15m])
         for: 5m
         labels:
@@ -29,7 +30,7 @@ groups:
           description: '{{ $labels.instance }} failed more than 10% of probes in 15 minutes.'
 
       - alert: ServiceSlow
-        expr: avg_over_time(probe_duration_seconds{job="blackbox-http"}[5m]) > 2
+        expr: avg_over_time(probe_duration_seconds{job="blackbox-http", alert!="false"}[5m]) > 2
         for: 10m
         labels:
           severity: warning

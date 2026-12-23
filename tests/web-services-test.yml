@@ -19,7 +19,7 @@
     app_host: 10.20.0.20
     web_services:
       - { name: app, upstream: "http://{{ app_host }}:3100", tls: true, max_body: 10m }
-      - { name: wiki, upstream: "http://10.20.0.21", check_path: /healthz }
+      - { name: wiki, upstream: "http://10.20.0.21", check_path: /healthz, alert: false }
     bad_services:
       - why: no upstream
         services: [{ name: app }]
@@ -27,6 +27,8 @@
         services: [{ upstream: "http://10.20.0.20" }]
       - why: redirect in a service
         services: [{ name: app, upstream: "http://10.20.0.20", redirect: "https://b.example.com" }]
+      - why: alert as a string
+        services: [{ name: app, upstream: "http://10.20.0.20", alert: "no" }]
       - why: duplicate names
         services:
           - { name: app, upstream: "http://10.20.0.20" }
@@ -77,7 +79,7 @@
               {'targets': ['127.0.0.1:9115'], 'labels': {'instance': 'app.example.com',
                '__param_target': 'https://10.20.0.11/', '__param_hostname': 'app.example.com'}},
               {'targets': ['127.0.0.1:9115'], 'labels': {'instance': 'wiki.example.com',
-               '__param_target': 'http://10.20.0.11/healthz', '__param_hostname': 'wiki.example.com'}}]
+               '__param_target': 'http://10.20.0.11/healthz', '__param_hostname': 'wiki.example.com', 'alert': 'false'}}]
           - >-
             blackbox_probe_jobs[1].static_configs == [
               {'targets': ['127.0.0.1:9115'], 'labels': {'instance': 'lab-dns-01',

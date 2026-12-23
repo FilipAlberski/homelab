@@ -1,6 +1,6 @@
 ---
-# Copy to apps.yaml, which Git ignores, and fill in the real repository
-# owner, proxy address and staging name.
+# Copy to apps.yaml, which Git ignores, with the real proxy address and staging
+# name. The command is in docs/runbooks/deploy-staging.md.
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
@@ -8,7 +8,7 @@ metadata:
   namespace: argocd
 spec:
   sourceRepos:
-    - https://github.com/example/homelab.git
+    - https://github.com/filipalberski/homelab.git
   destinations:
     - server: https://kubernetes.default.svc
       namespace: traefik
@@ -28,7 +28,7 @@ metadata:
 spec:
   project: homelab
   source:
-    repoURL: https://github.com/example/homelab.git
+    repoURL: https://github.com/filipalberski/homelab.git
     targetRevision: main
     path: kubernetes/platform/traefik
     kustomize:
@@ -69,7 +69,7 @@ metadata:
 spec:
   project: homelab
   source:
-    repoURL: https://github.com/example/homelab.git
+    repoURL: https://github.com/filipalberski/homelab.git
     targetRevision: main
     path: kubernetes/apps/envelopr/overlays/staging
     kustomize:
