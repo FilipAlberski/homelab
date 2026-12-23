@@ -40,6 +40,10 @@ spec:
             # Argo CD waits for an address in the Ingress status.
             - --providers.kubernetesingress.ingressendpoint.ip=$(PROXY_IP)
             - --ping=true
+            # Read-only list of routes on the ping port, for the readiness probe.
+            # The NetworkPolicy opens only the web port.
+            - --api.insecure=true
+            - --api.dashboard=false
             - --accesslog=true
             - --global.checknewversion=false
             - --global.sendanonymoususage=false
@@ -48,10 +52,13 @@ spec:
               containerPort: 8000
             - name: ping
               containerPort: 8080
+          # /ping answers before the routes are loaded, and then every request
+          # gets 404. Wait for the first route from an Ingress.
           readinessProbe:
-            httpGet:
-              path: /ping
-              port: ping
+            exec:
+              command: [sh, -c, "wget -qO- http://127.0.0.1:8080/api/http/routers | grep -q @kubernetes"]
+            periodSeconds: 5
+            timeoutSeconds: 3
           livenessProbe:
             httpGet:
               path: /ping
