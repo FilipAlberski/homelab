@@ -1,0 +1,25 @@
+---
+- name: Require one control plane and an address for every node
+  ansible.builtin.assert:
+    that:
+      - groups['k8s_control_plane'] | length == 1
+      - kubeadm_control_plane == groups['k8s_control_plane'][0]
+      - ansible_host in kubeadm_node_addresses
+    fail_msg: This role builds a cluster with exactly one host in k8s_control_plane.
+
+- name: Prepare the node
+  ansible.builtin.import_tasks: node.yml
+
+- name: Restrict access with firewalld
+  ansible.builtin.import_tasks: firewall.yml
+
+- name: Apply changes before kubeadm runs
+  ansible.builtin.meta: flush_handlers
+
+- name: Set up the control plane
+  ansible.builtin.include_tasks: control_plane.yml
+  when: inventory_hostname == kubeadm_control_plane
+
+- name: Join the worker
+  ansible.builtin.include_tasks: worker.yml
+  when: inventory_hostname != kubeadm_control_plane

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- {{ ansible_managed }} -->
+<zone>
+  <short>Kubernetes nodes</short>
+{% for address in kubeadm_node_addresses if address != ansible_host %}
+  <source address="{{ address }}"/>
+{% endfor %}
+  <!-- Calico VXLAN between pods on different nodes -->
+  <port port="4789" protocol="udp"/>
+  <!-- kubelet, for logs and exec -->
+  <port port="10250" protocol="tcp"/>
+{% if inventory_hostname == kubeadm_control_plane %}
+  <!-- Kubernetes API -->
+  <port port="6443" protocol="tcp"/>
+{% endif %}
+</zone>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- {{ ansible_managed }} -->
+<zone>
+  <short>Kubernetes pods</short>
+  <description>No open ports: pods reach the API through its Service.</description>
+  <source address="{{ kubeadm_pod_subnet }}"/>
+</zone>

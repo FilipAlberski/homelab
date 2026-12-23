@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Take an etcd snapshot
+After=kubelet.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/etcd-snapshot

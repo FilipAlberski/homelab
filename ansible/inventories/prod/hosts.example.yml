@@ -73,3 +73,17 @@ all:
           hosts:
             db-01:
               ansible_host: 192.0.2.232
+        # Kubernetes, see roles/kubeadm/README.md
+        k8s_control_plane:
+          vars:
+            # Admin computers that use kubectl
+            kubeadm_api_clients: [192.0.2.50]
+          hosts:
+            k8s-cp-01:
+              ansible_host: 192.0.2.240
+              common_root_partition: /dev/sda3
+        k8s_workers:
+          hosts:
+            k8s-worker-01:
+              ansible_host: 192.0.2.241
+              common_root_partition: /dev/sda3

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- {{ ansible_managed }} -->
+<policy target="ACCEPT">
+  <short>Pods to other pods and the network</short>
+  <description>NetworkPolicy objects set tighter limits for single pods.</description>
+  <ingress-zone name="k8s-pods"/>
+  <egress-zone name="ANY"/>
+</policy>

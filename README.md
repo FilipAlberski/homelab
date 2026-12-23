@@ -16,8 +16,9 @@ Five VMs managed from this repository run services:
 | `logging-01` | Loki | Logs of every managed VM, sent by Alloy |
 | `db-01` | PostgreSQL | Ready with daily dumps, but no application uses it yet |
 
-Two more VMs, `k8s-cp-01` and `k8s-worker-01`, have only the baseline, metrics
-and logs so far. Kubernetes, AWS and a restore of a whole VM are not done. The
+Two more VMs, `k8s-cp-01` and `k8s-worker-01`, form a small
+[Kubernetes cluster](ansible/roles/kubeadm/README.md). No application runs on it
+yet. AWS and a restore of a whole VM are not done. The
 [roadmap](docs/roadmap.md) shows the status of each step.
 
 ## Architecture

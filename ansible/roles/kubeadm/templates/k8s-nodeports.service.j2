@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Limit who can use Kubernetes NodePorts
+Before=kubelet.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables/k8s-nodeports.nft
+ExecReload=/usr/sbin/nft -f /etc/nftables/k8s-nodeports.nft
+
+[Install]
+WantedBy=multi-user.target

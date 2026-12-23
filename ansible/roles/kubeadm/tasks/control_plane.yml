@@ -1,0 +1,86 @@
+---
+- name: Look for an existing control plane
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+  register: kubeadm_files
+  loop:
+    - /etc/kubernetes/admin.conf
+    - /etc/kubernetes/kubelet.conf
+    - /etc/kubernetes/manifests/kube-apiserver.yaml
+    - /etc/kubernetes/pki/ca.crt
+    - /var/lib/etcd/member
+
+# kube-proxy is the last thing kubeadm init installs.
+- name: Check that the existing control plane is complete and running
+  ansible.builtin.command:
+    argv: [kubectl, --kubeconfig=/etc/kubernetes/admin.conf, --request-timeout=10s, --namespace=kube-system, get, daemonset, kube-proxy]
+  register: kubeadm_existing
+  until: kubeadm_existing.rc == 0
+  retries: 12
+  delay: 5
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: kubeadm_files.results | selectattr('stat.exists') | length > 0
+
+- name: Stop on a half-initialised or broken control plane
+  ansible.builtin.fail:
+    msg: >-
+      This host has files of a control plane, but its API does not work or kubeadm init
+      did not finish: {{ kubeadm_existing.stderr }}
+      The cluster was not changed. See "When a run stops" in the role README.
+  when: kubeadm_existing.rc | default(0) != 0
+
+- name: Create the directory for control plane patches
+  ansible.builtin.file:
+    path: /etc/kubernetes/patches
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Let the control plane pods use their files with SELinux enforcing
+  ansible.builtin.copy:
+    src: static-pod-patch.yaml
+    dest: "/etc/kubernetes/patches/{{ item }}+strategic.yaml"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [etcd, kube-apiserver, kube-controller-manager, kube-scheduler]
+
+- name: Write the kubeadm configuration
+  ansible.builtin.template:
+    src: kubeadm.yml.j2
+    dest: /etc/kubernetes/kubeadm.yml
+    owner: root
+    group: root
+    mode: "0600"
+    validate: kubeadm config validate --config %s
+
+- name: Create the control plane
+  ansible.builtin.command:
+    argv: [kubeadm, init, --config=/etc/kubernetes/kubeadm.yml, --skip-token-print]
+  when: kubeadm_existing is skipped
+  changed_when: true
+
+- name: Install Calico and the default StorageClass
+  ansible.builtin.include_tasks: addon.yml
+  loop:
+    - name: calico
+      url: "https://raw.githubusercontent.com/projectcalico/calico/v{{ kubeadm_calico_version }}/manifests/calico.yaml"
+      checksum: "{{ kubeadm_calico_checksum }}"
+    - name: local-path
+      url: "https://raw.githubusercontent.com/rancher/local-path-provisioner/v{{ kubeadm_local_path_version }}/deploy/local-path-storage.yaml"
+      checksum: "{{ kubeadm_local_path_checksum }}"
+  loop_control:
+    loop_var: kubeadm_addon
+    label: "{{ kubeadm_addon.name }}"
+
+- name: Wait until the pod network works on this node
+  ansible.builtin.command:
+    argv: [kubectl, --kubeconfig=/etc/kubernetes/admin.conf, wait, --for=condition=Ready, "node/{{ inventory_hostname }}", --timeout=300s]
+  changed_when: false
+
+- name: Take etcd snapshots
+  ansible.builtin.import_tasks: snapshot.yml

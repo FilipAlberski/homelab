@@ -1,0 +1,8 @@
+---
+# SELinux does not let a normal container read /etc/kubernetes or write
+# /var/lib/etcd. This type lifts the SELinux limits for this pod only.
+spec:
+  securityContext:
+    seLinuxOptions:
+      type: spc_t
+      level: s0

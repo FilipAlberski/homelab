@@ -101,3 +101,14 @@
       ansible.builtin.include_role:
         name: alloy
       when: groups['logging'] | default([]) | length > 0
+
+# Last, so a problem with the cluster does not stop the plays above.
+- name: Configure the Kubernetes control plane
+  hosts: k8s_control_plane
+  roles:
+    - kubeadm
+
+- name: Configure the Kubernetes workers
+  hosts: k8s_workers
+  roles:
+    - kubeadm

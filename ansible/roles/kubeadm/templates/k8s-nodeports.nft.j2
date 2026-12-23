@@ -1,0 +1,22 @@
+#!/usr/sbin/nft -f
+# {{ ansible_managed }}
+# kube-proxy rewrites the address before firewalld filters, and firewalld
+# accepts everything that was rewritten. So this runs before kube-proxy.
+table ip k8s_nodeports
+delete table ip k8s_nodeports
+
+table ip k8s_nodeports {
+  chain prerouting {
+    type filter hook prerouting priority mangle; policy accept;
+
+    ct state established,related accept
+    ip saddr {{ kubeadm_pod_subnet }} accept
+
+    # Service addresses are only for pods and the nodes themselves.
+    ip daddr {{ kubeadm_service_subnet }} drop
+{% if kubeadm_nodeport_clients | length > 0 %}
+    ip saddr { {{ kubeadm_nodeport_clients | join(', ') }} } accept
+{% endif %}
+    fib daddr type local meta l4proto { tcp, udp } th dport 30000-32767 drop
+  }
+}
