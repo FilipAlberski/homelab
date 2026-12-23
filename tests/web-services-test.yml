@@ -33,6 +33,15 @@
         services:
           - { name: app, upstream: "http://10.20.0.20" }
           - { name: app, upstream: "http://10.20.0.21" }
+    bad_external_sites:
+      - why: URL instead of a name
+        sites: [{ name: "https://shop.example.com" }]
+      - why: no name
+        sites: [{ check_path: /health }]
+      - why: path without a slash
+        sites: [{ name: shop.example.com, check_path: health }]
+      - why: duplicate names
+        sites: [{ name: shop.example.com }, { name: shop.example.com, check_path: /health }]
   tasks:
     - name: Point both names to the proxy
       ansible.builtin.assert:
@@ -85,6 +94,19 @@
               {'targets': ['127.0.0.1:9115'], 'labels': {'instance': 'lab-dns-01',
                '__param_target': '10.20.0.10:53'}}]
 
+    - name: Probe a site outside the proxy by its public name
+      ansible.builtin.assert:
+        that:
+          - blackbox_probe_jobs[0].static_configs | length == 3
+          - >-
+            blackbox_probe_jobs[0].static_configs[2] ==
+              {'targets': ['127.0.0.1:9115'], 'labels': {'instance': 'shop.example.com',
+               'site': 'external', '__param_module': 'external',
+               '__param_target': 'https://shop.example.com/api/health'}}
+      vars:
+        blackbox_external_sites:
+          - { name: shop.example.com, check_path: /api/health }
+
     - name: Add the probes to Prometheus only when they are enabled
       ansible.builtin.assert:
         that: prometheus_extra_scrape_configs == blackbox_probe_jobs + monitoring_scrape_configs
@@ -92,6 +114,30 @@
         blackbox_exporter_enabled: true
         monitoring_scrape_configs:
           - { job_name: postgresql, static_configs: [{ targets: ["10.20.0.13:9187"] }] }
+
+    - name: Add a logging server
+      ansible.builtin.add_host:
+        name: lab-logging-01
+        groups: logging
+        ansible_host: 10.20.0.14
+      changed_when: false
+
+    - name: Scrape Loki and ask it for logs of every host
+      ansible.builtin.assert:
+        that:
+          - prometheus_extra_scrape_configs | map(attribute='job_name') | list == ['blackbox-http', 'blackbox-dns', 'blackbox-logs', 'loki']
+          - >-
+            loki_jobs[0].static_configs == [
+              {'targets': ['10.20.0.14:3100'], 'labels': {'instance': 'lab-logging-01'}}]
+          - >-
+            blackbox_log_probe_jobs[0].static_configs | map(attribute='labels') | map(attribute='instance') | list
+            == ['lab-dns-01', 'lab-logging-01']
+          - >-
+            blackbox_log_probe_jobs[0].static_configs[0].labels.__param_target | urldecode
+            == 'http://10.20.0.14:3100/loki/api/v1/query?query=sum(count_over_time({host="lab-dns-01"}[2h]))'
+      vars:
+        blackbox_exporter_enabled: true
+        loki_url: http://10.20.0.14:3100
 
     - name: Try the incomplete entries
       ansible.builtin.set_fact:
@@ -107,3 +153,18 @@
         that:
           - rejected.results | length == bad_services | length
           - rejected.results | rejectattr('failed') | length == 0
+
+    - name: Try the incomplete external sites
+      ansible.builtin.set_fact:
+        ignored: "{{ item.sites | external_site_probes('127.0.0.1:9115') }}"
+      loop: "{{ bad_external_sites }}"
+      loop_control:
+        label: "{{ item.why }}"
+      register: rejected_external
+      ignore_errors: true
+
+    - name: Require an error for each external site
+      ansible.builtin.assert:
+        that:
+          - rejected_external.results | length == bad_external_sites | length
+          - rejected_external.results | rejectattr('failed') | length == 0

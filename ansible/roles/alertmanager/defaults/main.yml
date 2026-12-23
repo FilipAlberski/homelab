@@ -12,3 +12,6 @@ alertmanager_telegram_token_file: /etc/prometheus/telegram_token
 
 # How often an alert that is still firing is sent again.
 alertmanager_repeat_interval: 12h
+
+# When one of these hosts is down, alerts of the services behind it are muted.
+alertmanager_proxy_hosts: []

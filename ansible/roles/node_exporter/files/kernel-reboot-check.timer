@@ -1,0 +1,9 @@
+[Unit]
+Description=Check every hour whether a newer kernel waits for a reboot
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

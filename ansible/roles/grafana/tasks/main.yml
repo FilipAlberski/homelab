@@ -76,13 +76,14 @@
     group: grafana
     mode: "0750"
 
-- name: Copy the host dashboard
+- name: Copy the dashboards
   ansible.builtin.copy:
-    src: hosts.json
-    dest: /etc/grafana/dashboards/hosts.json
+    src: "{{ item }}"
+    dest: "/etc/grafana/dashboards/{{ item }}"
     owner: root
     group: grafana
     mode: "0640"
+  loop: [overview.json, hosts.json, postgresql.json]
   notify: Restart Grafana
 
 - name: Copy the log dashboard

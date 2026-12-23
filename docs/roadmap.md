@@ -19,6 +19,7 @@
 | Probe every web service and the DNS server | Done |
 | Send alerts to Telegram | Done |
 | Collect logs with Loki and Alloy | Done |
+| Show the state of the lab on one Grafana page and mute repeated alerts | Done |
 | Break a test service and find the cause ([drill](runbooks/incident-drill.md)) | Planned |
 | **Data** | |
 | Run PostgreSQL with one database and user per application | Done |

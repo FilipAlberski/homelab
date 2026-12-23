@@ -1,6 +1,6 @@
 ---
-# Probes of the services in web_services and of the DNS server. When the
-# exporter itself is down, TargetDown reports it.
+# Probes of web_services, of blackbox_external_sites (site="external") and of
+# the DNS server. When the exporter itself is down, TargetDown reports it.
 groups:
   - name: blackbox
     rules:
@@ -14,8 +14,11 @@ groups:
           description: >-
             {{ $labels.instance }} is down, HTTP status
             {{ with printf "probe_http_status_code{job='blackbox-http',instance='%s'}" $labels.instance | query }}{{ . | first | value }}{{ end }}.
-            502 or 504 means the backend does not answer the proxy. 0 means no
-            HTTP response: the proxy is down or the certificate is not valid.
+            {{ if eq $labels.site "external" }}The site is not behind our proxy, so
+            check its hosting. 0 means no HTTPS response: DNS, the certificate or
+            our Internet connection.{{ else }}502 or 504 means the backend does not
+            answer the proxy. 0 means no HTTP response: the proxy is down or the
+            certificate is not valid.{{ end }}
 
       # Errors that come and go never last the 2 minutes ServiceDown needs. An
       # outage already reported by ServiceDown is left out.
@@ -38,9 +41,9 @@ groups:
           description: '{{ $labels.instance }} needs {{ $value | humanizeDuration }} to answer.'
 
       # Certbot renews when a third of the lifetime is left: 30 days of 90, or 15
-      # of 45 after Let's Encrypt shortens it. All sites share one certificate.
+      # of 45 after Let's Encrypt shortens it. Sites on the proxy share one certificate.
       - alert: CertificateNotRenewed
-        expr: min(probe_ssl_earliest_cert_expiry{job="blackbox-http"}) - time() < 10 * 86400
+        expr: min(probe_ssl_earliest_cert_expiry{job="blackbox-http", site!="external"}) - time() < 10 * 86400
         for: 1h
         labels:
           severity: warning
@@ -48,6 +51,18 @@ groups:
           description: >-
             The proxy certificate expires in {{ $value | humanizeDuration }}.
             Check certbot-renew.timer on the proxy and whether NGINX was reloaded.
+
+      # The hosting renews these: Cloudflare 30 days before the end, or 7 days for
+      # a certificate valid for a month. 5 days left means that this failed.
+      - alert: ExternalCertificateExpiring
+        expr: probe_ssl_earliest_cert_expiry{job="blackbox-http", site="external"} - time() < 5 * 86400
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          description: >-
+            The certificate of {{ $labels.instance }} expires in {{ $value | humanizeDuration }}.
+            The site is not behind our proxy, so check the certificate in its hosting panel.
 
       - alert: DNSNotAnswering
         expr: probe_success{job="blackbox-dns"} == 0

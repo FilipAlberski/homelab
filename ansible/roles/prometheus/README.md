@@ -23,5 +23,8 @@ tests for the rules are in `tests/prometheus/*_test.yml`:
 make prometheus-test   # uses promtool, or Docker when it is not installed
 ```
 
+A dead VM gives one message, `HostDown`. Alertmanager mutes the other alerts of
+the same host, and alerts of services when the proxy is down.
+
 To scrape something other than hosts, add entries to
 `prometheus_extra_scrape_configs`.

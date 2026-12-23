@@ -114,6 +114,41 @@ tests:
                 The proxy certificate expires in 8d 23h 0m 0s.
                 Check certbot-renew.timer on the proxy and whether NGINX was reloaded.
 
+  - name: a site outside the proxy is down and has an old certificate
+    interval: 1m
+    input_series:
+      - series: probe_success{job="blackbox-http", instance="shop.example.com", site="external"}
+        values: 0x90
+      - series: probe_http_status_code{job="blackbox-http", instance="shop.example.com", site="external"}
+        values: 522x90
+      # 4 days left.
+      - series: probe_ssl_earliest_cert_expiry{job="blackbox-http", instance="shop.example.com", site="external"}
+        values: 345600x90
+      # 6 days left: a certificate for a month is only being renewed.
+      - series: probe_ssl_earliest_cert_expiry{job="blackbox-http", instance="blog.example.com", site="external"}
+        values: 518400x90
+      - series: probe_ssl_earliest_cert_expiry{job="blackbox-http", instance="app.example.com"}
+        values: 5184000x90
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: blackbox-http, instance: shop.example.com, site: external }
+            exp_annotations:
+              description: >-
+                shop.example.com is down, HTTP status 522.
+                The site is not behind our proxy, so check its hosting. 0 means no HTTPS
+                response: DNS, the certificate or our Internet connection.
+      - { eval_time: 80m, alertname: CertificateNotRenewed, exp_alerts: [] }
+      - eval_time: 80m
+        alertname: ExternalCertificateExpiring
+        exp_alerts:
+          - exp_labels: { severity: warning, job: blackbox-http, instance: shop.example.com, site: external }
+            exp_annotations:
+              description: >-
+                The certificate of shop.example.com expires in 3d 22h 40m 0s.
+                The site is not behind our proxy, so check the certificate in its hosting panel.
+
   - name: DNS server stopped
     interval: 1m
     input_series:

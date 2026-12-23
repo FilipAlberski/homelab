@@ -1,8 +1,15 @@
 # grafana
 
 Installs Grafana from the Rocky Linux repository with Prometheus as the data
-source and one dashboard, **Hosts**. Both come from files, so change them here
-and not in the browser.
+source and these dashboards:
+
+- **Overview**, the home page: firing alerts, hosts, services, certificates,
+  and the age of backups and dumps. Red tiles use the limits of the alert rules.
+- **Hosts**: CPU, memory, disk and network of every host.
+- **PostgreSQL**: connections, transactions, sizes and dumps.
+
+They come from files, so change them here and not in the browser. A gray "No
+data" tile means that nothing collects this metric yet.
 
 Create a Login item named `grafana` in the `homelab` vault with the user
 `admin`. The first run installs the package and stops until the password is on

@@ -4,6 +4,9 @@ Installs Alertmanager from EPEL next to Prometheus and sends its alerts to one
 Telegram chat, also when they are resolved. It listens only on `127.0.0.1`.
 The rules are in [roles/prometheus/files/rules](../prometheus/files/rules).
 
+When a host is down, its other alerts are muted. `alertmanager_proxy_hosts`
+lists the hosts that take all proxied services down with them.
+
 1. Create a bot with [@BotFather](https://t.me/BotFather) and save its token as
    the password of an item named `telegram-alerts` in the `homelab` vault.
 2. Send any message to the bot. Its chat ID is `message.chat.id` in the
