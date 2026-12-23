@@ -1,0 +1,119 @@
+---
+rule_files:
+  - ../../ansible/roles/prometheus/files/rules/hosts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a host that is down for longer than 5 minutes
+    interval: 1m
+    input_series:
+      - series: up{job="node", instance="app-01"}
+        values: 1x4 0x10 1x5
+      - series: up{job="node", instance="dns-01"}
+        values: 1x20
+    alert_rule_test:
+      - eval_time: 9m   # down since minute 5
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: node, instance: app-01 }
+            exp_annotations:
+              description: Prometheus cannot read metrics from app-01 (job node) for 5 minutes.
+      - eval_time: 17m
+        alertname: TargetDown
+        exp_alerts: []
+
+  - name: only the full disk is reported, not tmpfs or a disk with free space
+    interval: 1m
+    input_series:
+      - series: node_filesystem_avail_bytes{instance="db-01", mountpoint="/", fstype="xfs"}
+        values: 10x20
+      - series: node_filesystem_size_bytes{instance="db-01", mountpoint="/", fstype="xfs"}
+        values: 100x20
+      - series: node_filesystem_avail_bytes{instance="db-01", mountpoint="/boot", fstype="xfs"}
+        values: 15x20
+      - series: node_filesystem_size_bytes{instance="db-01", mountpoint="/boot", fstype="xfs"}
+        values: 100x20
+      - series: node_filesystem_avail_bytes{instance="db-01", mountpoint="/tmp", fstype="tmpfs"}
+        values: 1x20
+      - series: node_filesystem_size_bytes{instance="db-01", mountpoint="/tmp", fstype="tmpfs"}
+        values: 100x20
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: DiskSpaceLow
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: DiskSpaceLow
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: db-01, mountpoint: /, fstype: xfs }
+            exp_annotations:
+              description: / on db-01 has only 10% free.
+
+  - name: low memory
+    interval: 1m
+    input_series:
+      - series: node_memory_MemAvailable_bytes{instance="app-01"}
+        values: 5x20
+      - series: node_memory_MemTotal_bytes{instance="app-01"}
+        values: 100x20
+      - series: node_memory_MemAvailable_bytes{instance="dns-01"}
+        values: 50x20
+      - series: node_memory_MemTotal_bytes{instance="dns-01"}
+        values: 100x20
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: MemoryLow
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: MemoryLow
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: app-01 }
+            exp_annotations:
+              description: app-01 has only 5% of its memory available.
+
+  - name: a clock is reported only when the status and the error are both bad
+    interval: 1m
+    input_series:
+      - series: node_timex_sync_status{instance="app-01"}
+        values: 0x20
+      - series: node_timex_maxerror_seconds{instance="app-01"}
+        values: 16x20
+      - series: node_timex_sync_status{instance="dns-01"}
+        values: 0x20
+      - series: node_timex_maxerror_seconds{instance="dns-01"}
+        values: 0.01x20
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: ClockNotSynchronized
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: ClockNotSynchronized
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: app-01 }
+            exp_annotations:
+              description: The clock on app-01 is not synchronized. Check chronyd.
+
+  - name: a failed unit
+    interval: 1m
+    input_series:
+      - series: node_systemd_unit_state{instance="db-01", name="postgresql-dump.service", state="failed", type="oneshot"}
+        values: 1x10
+      - series: node_systemd_unit_state{instance="db-01", name="postgresql-dump.service", state="active", type="oneshot"}
+        values: 0x10
+      - series: node_systemd_unit_state{instance="db-01", name="sshd.service", state="failed", type="notify"}
+        values: 0x10
+      - series: node_systemd_unit_state{instance="db-01", name="sshd.service", state="active", type="notify"}
+        values: 1x10
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: SystemdUnitFailed
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: SystemdUnitFailed
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: db-01, name: postgresql-dump.service, state: failed, type: oneshot }
+            exp_annotations:
+              description: 'postgresql-dump.service failed on db-01. Check: journalctl -u postgresql-dump.service'

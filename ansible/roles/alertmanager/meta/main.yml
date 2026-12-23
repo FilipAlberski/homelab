@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: alertmanager
+  author: homelab
+  description: Alertmanager that sends Prometheus alerts to Telegram
+  license: MIT
+  min_ansible_version: "2.18"
+  platforms:
+    - name: EL
+      versions: ["10"]
+dependencies: []

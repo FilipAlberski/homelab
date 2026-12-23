@@ -1,0 +1,19 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Prometheus exporter for PostgreSQL
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=postgres_exporter
+# Local socket and peer authentication, so there is no password.
+Environment="DATA_SOURCE_NAME=host=/run/postgresql user=postgres_exporter dbname=postgres"
+ExecStart=/usr/local/bin/postgres_exporter --web.listen-address=:{{ postgresql_exporter_port }}
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

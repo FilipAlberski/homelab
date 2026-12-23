@@ -55,6 +55,8 @@ ansible/
   roles/nginx/             NGINX routing by host name, unknown names get 404
   roles/node_exporter/     host metrics, readable only by the monitoring server
   roles/prometheus/        Prometheus for every managed host, reached over an SSH tunnel
+  roles/alertmanager/      Prometheus alerts sent to Telegram, off by default
+  roles/blackbox_exporter/ probes of every web service and the DNS server
   roles/grafana/           Grafana with a host dashboard, behind NGINX
   roles/postgresql/        PostgreSQL with one database and user per application
   roles/certbot/           Let's Encrypt with Cloudflare DNS-01 and automatic renewal
@@ -65,7 +67,7 @@ docs/
 ## Getting started
 
 Use Terraform >= 1.9, Ansible core >= 2.18, ansible-lint, yamllint, TFLint,
-GNU Make and `dig`.
+GNU Make, `dig` and promtool or Docker.
 Run `make deps` and `make check` to validate both environments without
 access to Proxmox. Provider and collection downloads may need Internet access.
 `make molecule` runs four scenarios in containers and needs Docker, see

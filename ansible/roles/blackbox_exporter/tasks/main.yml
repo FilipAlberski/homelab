@@ -1,0 +1,72 @@
+---
+- name: Install tar
+  ansible.builtin.dnf:
+    name: tar
+    state: present
+
+- name: Download the pinned release
+  ansible.builtin.get_url:
+    url: "https://github.com/prometheus/blackbox_exporter/releases/download/v{{ blackbox_exporter_version }}/{{ blackbox_exporter_release }}.tar.gz"
+    dest: "/usr/local/src/{{ blackbox_exporter_release }}.tar.gz"
+    checksum: "sha256:{{ blackbox_exporter_checksums[ansible_facts['architecture']] }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the binary
+  ansible.builtin.unarchive:
+    src: "/usr/local/src/{{ blackbox_exporter_release }}.tar.gz"
+    dest: /usr/local/bin
+    remote_src: true
+    include: ["{{ blackbox_exporter_release }}/blackbox_exporter"]
+    extra_opts: [--strip-components=1]
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart blackbox_exporter
+
+- name: Create the configuration directory
+  ansible.builtin.file:
+    path: /etc/blackbox_exporter
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the probe modules after the exporter accepts them
+  ansible.builtin.template:
+    src: blackbox.yml.j2
+    dest: /etc/blackbox_exporter/blackbox.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/local/bin/blackbox_exporter --config.check --config.file=%s
+  notify: Restart blackbox_exporter
+
+- name: Write the service
+  ansible.builtin.template:
+    src: blackbox-exporter.service.j2
+    dest: /etc/systemd/system/blackbox-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart blackbox_exporter
+
+- name: Start blackbox_exporter
+  ansible.builtin.systemd_service:
+    name: blackbox-exporter
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Apply changes before the check
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until blackbox_exporter answers
+  ansible.builtin.uri:
+    url: "http://{{ blackbox_exporter_listen_address }}/-/healthy"
+  register: blackbox_exporter_health
+  until: blackbox_exporter_health.status == 200
+  retries: 5
+  delay: 2
+  when: not ansible_check_mode

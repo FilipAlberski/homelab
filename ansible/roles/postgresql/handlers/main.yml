@@ -14,3 +14,11 @@
     name: postgresql-dump.timer
     state: restarted
     daemon_reload: true
+
+- name: Restart postgres_exporter
+  ansible.builtin.systemd_service:
+    name: postgres-exporter
+    state: restarted
+    daemon_reload: true
+  # The first check run has no service yet.
+  when: not ansible_check_mode

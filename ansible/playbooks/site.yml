@@ -48,7 +48,11 @@
 - name: Configure the monitoring server
   hosts: monitoring
   roles:
+    - role: blackbox_exporter
+      when: blackbox_exporter_enabled | default(false)
     - prometheus
+    - role: alertmanager
+      when: alertmanager_enabled | default(false)
     - grafana
 
 - name: Configure the DNS server

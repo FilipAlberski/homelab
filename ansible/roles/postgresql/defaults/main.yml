@@ -22,3 +22,14 @@ postgresql_tls_san: "DNS:{{ inventory_hostname }},IP:{{ ansible_host }}"
 # Daily dumps in /var/lib/pgsql/backups. Run them before the backup of the whole VM.
 postgresql_dump_schedule: "*-*-* 06:30"
 postgresql_dump_keep_days: 14
+
+# Metrics about the dumps and PostgreSQL for Prometheus. Off by default.
+postgresql_metrics_enabled: false
+postgresql_exporter_port: 9187
+# IPv4 addresses allowed to read the PostgreSQL metrics.
+postgresql_exporter_clients: []
+# Neither Rocky nor EPEL has a package, so this is the upstream release.
+# Take the checksum of a new version from its sha256sums.txt.
+postgresql_exporter_version: 0.21.1
+postgresql_exporter_archive: "postgres_exporter-{{ postgresql_exporter_version }}.linux-amd64"
+postgresql_exporter_sha256: 02f316da4e9e409749d6f3b25102d3561cb408023110f3653f6514548926ff0c

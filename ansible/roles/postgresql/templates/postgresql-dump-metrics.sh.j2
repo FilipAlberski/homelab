@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Describe the last dump for node_exporter. systemd runs this as postgres after
+# every dump, also a failed one, and sets SERVICE_RESULT.
+set -euo pipefail
+
+dumps=/var/lib/pgsql/backups
+out=/var/lib/postgresql-dump-metrics
+tmp=$(mktemp "$out/.dump.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+
+# Prints "<seconds> <bytes>" of the newest matching file, or "0 0" without one.
+# Dumps get their final name only after a check, so a failed one is not counted.
+newest() {
+  { echo "0 0"; find "$dumps" -maxdepth 1 -type f -name "$1" -printf '%T@ %s\n'; } \
+    | sort -n | tail -n 1 | sed 's/\.[0-9]*//'
+}
+
+success=0
+if [[ "${SERVICE_RESULT:-}" == success ]]; then success=1; fi
+
+if ! databases=$(psql -XAt -c "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY 1"); then
+  databases=
+  success=0
+fi
+
+# The roles are dumped last, so their file marks a complete run.
+read -r complete _ < <(newest 'roles-[0-9]*.sql')
+
+{
+  echo "# HELP postgresql_dump_last_run_success 1 if the last dump worked, 0 if it failed."
+  echo "# TYPE postgresql_dump_last_run_success gauge"
+  echo "postgresql_dump_last_run_success $success"
+  echo "# HELP postgresql_dump_last_success_timestamp_seconds End of the last dump of all databases and roles."
+  echo "# TYPE postgresql_dump_last_success_timestamp_seconds gauge"
+  echo "postgresql_dump_last_success_timestamp_seconds $complete"
+
+  sizes=
+  if [[ -n "$databases" ]]; then
+    echo "# HELP postgresql_dump_database_last_success_timestamp_seconds Time of the newest good dump, 0 without one."
+    echo "# TYPE postgresql_dump_database_last_success_timestamp_seconds gauge"
+    while read -r db; do
+      read -r time size < <(newest "$db-[0-9]*.dump")
+      echo "postgresql_dump_database_last_success_timestamp_seconds{database=\"$db\"} $time"
+      sizes+="postgresql_dump_database_size_bytes{database=\"$db\"} $size"$'\n'
+    done <<<"$databases"
+    echo "# HELP postgresql_dump_database_size_bytes Size of the newest good dump."
+    echo "# TYPE postgresql_dump_database_size_bytes gauge"
+    printf '%s' "$sizes"
+  fi
+} >"$tmp"
+
+# A rename is atomic, so node_exporter never reads half a file.
+chmod 0644 "$tmp"
+mv "$tmp" "$out/postgresql_dump.prom"

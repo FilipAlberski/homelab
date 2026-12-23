@@ -1,7 +1,7 @@
 ---
-# One entry in web_services must create the DNS record and the NGINX site.
+# One entry in web_services must create the DNS record, the NGINX site and the probe.
 # Runs offline with the real group_vars: make web-services-test
-- name: Check records and sites generated from web_services
+- name: Check records, sites and probes generated from web_services
   hosts: localhost
   gather_facts: false
   vars_files:
@@ -9,6 +9,7 @@
     - ../ansible/roles/nginx/vars/main.yml
     - ../ansible/playbooks/group_vars/dns.yml
     - ../ansible/playbooks/group_vars/proxy.yml
+    - ../ansible/playbooks/group_vars/monitoring.yml
   vars:
     ansible_host: 10.20.0.10
     bind_zone: lab.example
@@ -18,7 +19,7 @@
     app_host: 10.20.0.20
     web_services:
       - { name: app, upstream: "http://{{ app_host }}:3100", tls: true, max_body: 10m }
-      - { name: wiki, upstream: "http://10.20.0.21" }
+      - { name: wiki, upstream: "http://10.20.0.21", check_path: /healthz }
     bad_services:
       - why: no upstream
         services: [{ name: app }]
@@ -48,7 +49,7 @@
             nginx_sites[1:] == [
               {'name': 'app.example.com', 'upstream': 'http://10.20.0.20:3100', 'tls': true, 'max_body': '10m'},
               {'name': 'app.lab.example', 'redirect': 'https://app.example.com'},
-              {'name': 'wiki.example.com', 'upstream': 'http://10.20.0.21'},
+              {'name': 'wiki.example.com', 'upstream': 'http://10.20.0.21', 'check_path': '/healthz'},
               {'name': 'wiki.lab.example', 'redirect': 'http://wiki.example.com'}]
 
     - name: Accept the generated sites in the nginx role
@@ -59,6 +60,36 @@
         that: >-
           web_services | web_service_sites('lab.example', 'lab.example')
           | map(attribute='name') | list == ['app.lab.example', 'wiki.lab.example']
+
+    - name: Add a DNS server for its probe
+      ansible.builtin.add_host:
+        name: lab-dns-01
+        groups: dns
+        ansible_host: 10.20.0.10
+      changed_when: false
+
+    - name: Probe each service at the proxy address under its own name
+      ansible.builtin.assert:
+        that:
+          - prometheus_extra_scrape_configs == []
+          - >-
+            blackbox_probe_jobs[0].static_configs == [
+              {'targets': ['127.0.0.1:9115'], 'labels': {'instance': 'app.example.com',
+               '__param_target': 'https://10.20.0.11/', '__param_hostname': 'app.example.com'}},
+              {'targets': ['127.0.0.1:9115'], 'labels': {'instance': 'wiki.example.com',
+               '__param_target': 'http://10.20.0.11/healthz', '__param_hostname': 'wiki.example.com'}}]
+          - >-
+            blackbox_probe_jobs[1].static_configs == [
+              {'targets': ['127.0.0.1:9115'], 'labels': {'instance': 'lab-dns-01',
+               '__param_target': '10.20.0.10:53'}}]
+
+    - name: Add the probes to Prometheus only when they are enabled
+      ansible.builtin.assert:
+        that: prometheus_extra_scrape_configs == blackbox_probe_jobs + monitoring_scrape_configs
+      vars:
+        blackbox_exporter_enabled: true
+        monitoring_scrape_configs:
+          - { job_name: postgresql, static_configs: [{ targets: ["10.20.0.13:9187"] }] }
 
     - name: Try the incomplete entries
       ansible.builtin.set_fact:

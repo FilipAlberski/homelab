@@ -1,0 +1,18 @@
+---
+# Not packaged in EPEL 10, so this is a pinned release from GitHub. A new
+# version needs the checksums from its sha256sums.txt.
+blackbox_exporter_version: 0.30.0
+blackbox_exporter_checksums:
+  x86_64: 91a606bba48670aa51ec451180758c9ceaf64beacfc4fc7b717b74a25338845c
+  aarch64: ce1ded666c258996aa6370aa30425206d1bac49ee8da9d3b93f80f21a60b2311
+
+# Anyone who can reach the exporter can make it send requests, so only
+# Prometheus on the same host may use it.
+blackbox_exporter_listen_address: 127.0.0.1:9115
+
+# Status codes of a working service, the same as in the checks of the nginx role.
+blackbox_exporter_http_codes: [200, 301, 302, 401, 403]
+
+# Name to ask the DNS server for and the IPv4 address it has to return.
+blackbox_exporter_dns_name: ""
+blackbox_exporter_dns_answer: ""

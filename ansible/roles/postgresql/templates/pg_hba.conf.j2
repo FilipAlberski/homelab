@@ -2,6 +2,10 @@
 # TYPE  DATABASE  USER  ADDRESS  METHOD
 # Administration: only the postgres system user on this host.
 local all postgres peer
+{% if postgresql_metrics_enabled %}
+# Metrics: only the postgres_exporter system user, only statistics.
+local postgres postgres_exporter peer
+{% endif %}
 {% for db in postgresql_databases %}
 
 # {{ db.name }}: TLS and a password, only to its own database.

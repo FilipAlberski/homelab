@@ -11,7 +11,8 @@ trap 'rm -f "$dir"/*.partial' EXIT
 databases=$(psql -XAt -c "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY 1")
 for db in $databases; do
   pg_dump --format=custom --file="$dir/$db-$stamp.partial" "$db"
-  pg_restore --list "$dir/$db-$stamp.partial" >/dev/null
+  # Read the whole dump. --list reads only the table of contents and misses damaged data.
+  pg_restore --file=/dev/null "$dir/$db-$stamp.partial"
   mv "$dir/$db-$stamp.partial" "$dir/$db-$stamp.dump"
   echo "Dumped $db"
 done

@@ -1,2 +1,5 @@
 # {{ ansible_managed }}
-ARGS="--web.listen-address=:{{ node_exporter_port }}"
+ARGS="--web.listen-address=:{{ node_exporter_port }}
+{%- if node_exporter_textfile_dirs %}
+{% for dir in ['/var/lib/prometheus/node-exporter'] + node_exporter_textfile_dirs %} --collector.textfile.directory={{ dir }}{% endfor %}
+{% endif %}"

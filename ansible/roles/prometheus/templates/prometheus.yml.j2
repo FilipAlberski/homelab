@@ -3,6 +3,19 @@ global:
   scrape_interval: {{ prometheus_scrape_interval }}
   evaluation_interval: {{ prometheus_scrape_interval }}
 
+# Only files from the repo are loaded. A rule file deleted there is ignored.
+rule_files:
+{% for file in query('ansible.builtin.fileglob', 'rules/*.yml') | sort %}
+  - /etc/prometheus/rules/{{ file | basename }}
+{% endfor %}
+
+{% if prometheus_alertmanagers %}
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: {{ prometheus_alertmanagers | to_json }}
+
+{% endif %}
 scrape_configs:
   - job_name: prometheus
     static_configs:
@@ -15,3 +28,7 @@ scrape_configs:
         labels:
           instance: {{ host.name }}
 {% endfor %}
+{% if prometheus_extra_scrape_configs %}
+
+{{ prometheus_extra_scrape_configs | to_nice_yaml(indent=2, sort_keys=false) | trim | indent(2, first=true) }}
+{% endif %}

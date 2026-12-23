@@ -1,4 +1,4 @@
-"""Turn the web_services list into DNS records and NGINX sites."""
+"""Turn the web_services list into DNS records, NGINX sites and probes."""
 
 from ansible.errors import AnsibleFilterError
 
@@ -41,9 +41,33 @@ def web_service_sites(services, domain, local_zone):
     return sites
 
 
+def web_service_probes(services, domain, proxy_address, exporter):
+    """Prometheus static_configs with one blackbox_exporter probe per service.
+
+    The monitoring server does not use our DNS, so the probe goes to the proxy
+    address and the service name is sent in the Host header and in TLS.
+    """
+    probes = []
+    for service in _checked(services):
+        name = f"{service['name']}.{domain}"
+        scheme = "https" if service.get("tls") else "http"
+        probes.append(
+            {
+                "targets": [exporter],
+                "labels": {
+                    "instance": name,
+                    "__param_target": f"{scheme}://{proxy_address}{service.get('check_path', '/')}",
+                    "__param_hostname": name,
+                },
+            }
+        )
+    return probes
+
+
 class FilterModule:
     def filters(self):
         return {
             "web_service_records": web_service_records,
             "web_service_sites": web_service_sites,
+            "web_service_probes": web_service_probes,
         }

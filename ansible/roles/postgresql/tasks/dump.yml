@@ -8,6 +8,25 @@
     mode: "0755"
     validate: bash -n %s
 
+- name: Create the directory for the dump metrics
+  ansible.builtin.file:
+    path: "/var/lib/postgresql-dump-metrics"
+    state: directory
+    owner: postgres
+    group: postgres
+    mode: "0755"
+  when: postgresql_metrics_enabled
+
+- name: Install the script that publishes the dump metrics
+  ansible.builtin.template:
+    src: postgresql-dump-metrics.sh.j2
+    dest: /usr/local/sbin/postgresql-dump-metrics
+    owner: root
+    group: root
+    mode: "0755"
+    validate: bash -n %s
+  when: postgresql_metrics_enabled
+
 - name: Install the dump service and timer
   ansible.builtin.template:
     src: "{{ item }}.j2"

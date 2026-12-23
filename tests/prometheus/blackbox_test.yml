@@ -1,0 +1,117 @@
+---
+rule_files:
+  - ../../ansible/roles/prometheus/files/rules/blackbox.yml
+evaluation_interval: 1m
+
+tests:
+  - name: healthy service, renewed certificate and working DNS
+    interval: 1m
+    input_series:
+      - series: probe_success{job="blackbox-http", instance="app.example.com"}
+        values: 1x120
+      - series: probe_duration_seconds{job="blackbox-http", instance="app.example.com"}
+        values: 0.1x120
+      # 15 days left: the renewal of a 45-day certificate is only starting.
+      - series: probe_ssl_earliest_cert_expiry{job="blackbox-http", instance="app.example.com"}
+        values: 1296000x120
+      - series: probe_success{job="blackbox-dns", instance="dns-01"}
+        values: 1x120
+    alert_rule_test:
+      - { eval_time: 90m, alertname: ServiceDown, exp_alerts: [] }
+      - { eval_time: 90m, alertname: ServiceUnstable, exp_alerts: [] }
+      - { eval_time: 90m, alertname: ServiceSlow, exp_alerts: [] }
+      - { eval_time: 90m, alertname: CertificateNotRenewed, exp_alerts: [] }
+      - { eval_time: 90m, alertname: DNSNotAnswering, exp_alerts: [] }
+
+  - name: backend down for one of two services
+    interval: 1m
+    input_series:
+      - series: probe_success{job="blackbox-http", instance="app.example.com"}
+        values: 1x4 0x10
+      - series: probe_http_status_code{job="blackbox-http", instance="app.example.com"}
+        values: 200x4 502x10
+      - series: probe_success{job="blackbox-http", instance="wiki.example.com"}
+        values: 1x15
+      - series: probe_http_status_code{job="blackbox-http", instance="wiki.example.com"}
+        values: 200x15
+    alert_rule_test:
+      - { eval_time: 6m, alertname: ServiceDown, exp_alerts: [] }
+      - eval_time: 7m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: blackbox-http, instance: app.example.com }
+            exp_annotations:
+              description: >-
+                app.example.com is down, HTTP status 502.
+                502 or 504 means the backend does not answer the proxy. 0 means no
+                HTTP response: the proxy is down or the certificate is not valid.
+
+  - name: an outage and the time after it give no second alert
+    interval: 1m
+    input_series:
+      - series: probe_success{job="blackbox-http", instance="app.example.com"}
+        values: 1x20 0x20 1x40
+    alert_rule_test:
+      - { eval_time: 35m, alertname: ServiceUnstable, exp_alerts: [] }
+      - { eval_time: 48m, alertname: ServiceUnstable, exp_alerts: [] }
+      - { eval_time: 60m, alertname: ServiceUnstable, exp_alerts: [] }
+
+  - name: errors that come and go
+    interval: 1m
+    input_series:
+      - series: probe_success{job="blackbox-http", instance="app.example.com"}
+        values: 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1
+    alert_rule_test:
+      - { eval_time: 30m, alertname: ServiceDown, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: ServiceUnstable
+        exp_alerts:
+          - exp_labels: { severity: warning, job: blackbox-http, instance: app.example.com }
+            exp_annotations:
+              description: app.example.com failed more than 10% of probes in 15 minutes.
+
+  - name: slow service
+    interval: 1m
+    input_series:
+      - series: probe_duration_seconds{job="blackbox-http", instance="app.example.com"}
+        values: 3x20
+    alert_rule_test:
+      - { eval_time: 9m, alertname: ServiceSlow, exp_alerts: [] }
+      - eval_time: 15m
+        alertname: ServiceSlow
+        exp_alerts:
+          - exp_labels: { severity: warning, job: blackbox-http, instance: app.example.com }
+            exp_annotations:
+              description: app.example.com needs 3s to answer.
+
+  - name: certificate that was not renewed, one alert for all sites
+    interval: 1m
+    input_series:
+      - series: probe_ssl_earliest_cert_expiry{job="blackbox-http", instance="app.example.com"}
+        values: 777600x120
+      - series: probe_ssl_earliest_cert_expiry{job="blackbox-http", instance="wiki.example.com"}
+        values: 777600x120
+    alert_rule_test:
+      - { eval_time: 59m, alertname: CertificateNotRenewed, exp_alerts: [] }
+      - eval_time: 60m
+        alertname: CertificateNotRenewed
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              description: >-
+                The proxy certificate expires in 8d 23h 0m 0s.
+                Check certbot-renew.timer on the proxy and whether NGINX was reloaded.
+
+  - name: DNS server stopped
+    interval: 1m
+    input_series:
+      - series: probe_success{job="blackbox-dns", instance="dns-01"}
+        values: 1x4 0x10
+    alert_rule_test:
+      - { eval_time: 6m, alertname: DNSNotAnswering, exp_alerts: [] }
+      - eval_time: 7m
+        alertname: DNSNotAnswering
+        exp_alerts:
+          - exp_labels: { severity: critical, job: blackbox-dns, instance: dns-01 }
+            exp_annotations:
+              description: dns-01 does not return the expected address for a local name.
