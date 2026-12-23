@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# SSH runs only this for the key of the sending computer. Input: a line with a
+# SHA-256 sum, then a tar archive. The old file stays until the new one is complete.
+set -euo pipefail
+umask 077
+ulimit -f 4194304   # 4 GiB
+inbox=${OFFSITE_DATA:-/var/lib/offsite-backup}/inbox
+tmp=$(mktemp "$inbox/.files.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+IFS= read -r sum
+[[ "$sum" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing checksum" >&2; exit 1; }
+cat >"$tmp"
+[[ "$(sha256sum <"$tmp" | cut -c1-64)" == "$sum" ]] || { echo "Checksum does not match" >&2; exit 1; }
+mv "$tmp" "$inbox/files.tar"
+echo "Received $(wc -c <"$inbox/files.tar") bytes"

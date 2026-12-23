@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Send the database dumps and the received files to the storage. One failed
+# part does not stop the other. The files in state/ remember the last success.
+set -uo pipefail
+data=${OFFSITE_DATA:-/var/lib/offsite-backup}
+state=$data/state
+failed=0
+
+backup_database() {
+  offsite-restic backup --quiet --host "{{ offsite_backup_database_host }}" --tag database \
+    --stdin-filename postgresql-dumps.tar --stdin-from-command -- \
+    ssh -T -o BatchMode=yes -o StrictHostKeyChecking=yes -p {{ common_ssh_port | default(22) }} \
+    "dump-reader@{{ hostvars[offsite_backup_database_host].ansible_host }}" \
+    && touch "$state/database"
+}
+
+# The success gets the time when the files arrived, so old files look old.
+backup_files() {
+  local file=$data/inbox/files.tar
+  [[ -e "$file" ]] || { echo "No files received yet"; return 0; }
+  [[ ! -e "$state/files" || "$file" -nt "$state/files" ]] || return 0
+  touch -r "$file" "$state/files.new" \
+    && offsite-restic backup --quiet --host files --tag files "$file" \
+    && mv "$state/files.new" "$state/files"
+}
+
+forget_old() {
+  offsite-restic forget --quiet --group-by tags --keep-daily {{ offsite_backup_keep_daily }} \
+    --keep-weekly {{ offsite_backup_keep_weekly }} --keep-monthly {{ offsite_backup_keep_monthly }}
+}
+
+# Once a week: free the space and read a quarter of the data back.
+check_weekly() {
+  [[ -z $(find "$state/check" -mmin -9360 2>/dev/null) ]] || return 0
+  offsite-restic prune --quiet \
+    && offsite-restic check --quiet --read-data-subset="$((10#$(date +%V) % 4 + 1))/4" \
+    && touch "$state/check"
+}
+
+seconds() { date -r "$state/$1" +%s 2>/dev/null || echo 0; }
+
+backup_database || { echo "Database backup failed" >&2; failed=1; }
+backup_files || { echo "Files backup failed" >&2; failed=1; }
+forget_old || { echo "Removing old copies failed" >&2; failed=1; }
+check_weekly || { echo "Weekly check failed" >&2; failed=1; }
+
+tmp=$(mktemp "$data/metrics/.offsite.XXXXXX") || exit 1
+{
+  echo "# HELP homelab_offsite_backup_last_success_timestamp_seconds Age of the data in the newest good copy."
+  echo "# TYPE homelab_offsite_backup_last_success_timestamp_seconds gauge"
+  echo "homelab_offsite_backup_last_success_timestamp_seconds{source=\"database\"} $(seconds database)"
+{% if offsite_backup_sender_key | length > 0 %}
+  echo "homelab_offsite_backup_last_success_timestamp_seconds{source=\"files\"} $(seconds files)"
+{% endif %}
+  echo "# HELP homelab_offsite_backup_last_check_timestamp_seconds Last time the copies were read back."
+  echo "# TYPE homelab_offsite_backup_last_check_timestamp_seconds gauge"
+  echo "homelab_offsite_backup_last_check_timestamp_seconds $(seconds check)"
+  echo "# HELP homelab_offsite_backup_last_run_success 1 if every part of the last run worked."
+  echo "# TYPE homelab_offsite_backup_last_run_success gauge"
+  echo "homelab_offsite_backup_last_run_success $((1 - failed))"
+} >"$tmp"
+chmod 0644 "$tmp" && mv "$tmp" "$data/metrics/offsite_backup.prom"
+exit "$failed"

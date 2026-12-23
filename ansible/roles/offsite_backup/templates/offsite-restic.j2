@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# {{ ansible_managed }}
+# Run restic with the stored credentials: sudo -u offsite offsite-restic snapshots
+set -euo pipefail
+set -a
+# shellcheck source=/dev/null
+. /etc/offsite-backup/env
+set +a
+cd /
+exec restic "$@"

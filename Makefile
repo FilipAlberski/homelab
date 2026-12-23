@@ -29,7 +29,7 @@ help: ## Show this help
 # --- Checks that need no infrastructure access --------------------------------
 
 .PHONY: check
-check: fmt-check lint ansible-syntax workflow-test dns-compare-test restore-vm-test staging-secret-test bind-rpz-test nginx-test web-services-test acme-secret-test prometheus-test tf-validate tf-test ## Check both environments without contacting Proxmox
+check: fmt-check lint ansible-syntax workflow-test dns-compare-test restore-vm-test offsite-backup-test staging-secret-test bind-rpz-test nginx-test web-services-test acme-secret-test prometheus-test tf-validate tf-test ## Check both environments without contacting Proxmox
 
 .PHONY: lint
 lint: ## Lint YAML, Ansible and Terraform files
@@ -48,6 +48,10 @@ dns-compare-test: ## Test the resolver comparison script with a fake dig
 .PHONY: restore-vm-test
 restore-vm-test: ## Test the VM restore script with fake Proxmox commands
 	bash tests/restore-vm-test.sh
+
+.PHONY: offsite-backup-test
+offsite-backup-test: ## Test the off-site backup scripts with a fake restic
+	bash tests/offsite-backup-test.sh
 
 .PHONY: staging-secret-test
 staging-secret-test: ## Check that make staging-secret refuses other clusters and never shows a value
@@ -218,6 +222,12 @@ alertmanager-secret: ## Copy only the Telegram bot token from 1Password to HOST
 	@[[ "$$HOST" =~ ^[a-z][a-z0-9-]*-[0-9]{2}$$ ]] || { echo "Specify HOST=role-01"; exit 1; }
 	@command -v op >/dev/null || { echo "Install the 1Password CLI (op) first."; exit 1; }
 	@$(MAKE) site SITE_OPTIONS="--tags alertmanager_secret --limit $$HOST"
+
+.PHONY: offsite-secret
+offsite-secret: ## Copy only the storage key and password of the off-site backup from 1Password to HOST
+	@[[ "$$HOST" =~ ^[a-z][a-z0-9-]*-[0-9]{2}$$ ]] || { echo "Specify HOST=role-01"; exit 1; }
+	@command -v op >/dev/null || { echo "Install the 1Password CLI (op) first."; exit 1; }
+	@$(MAKE) site SITE_OPTIONS="--tags offsite_secret --limit $$HOST"
 
 .PHONY: db-secret
 db-secret: ## Set the application passwords from 1Password in PostgreSQL on HOST

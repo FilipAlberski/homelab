@@ -1,0 +1,8 @@
+---
+offsite_backup_database_host: "{{ groups['database'] | default(['']) | first }}"
+
+# The computer that sends its files logs in as offsite.
+common_ssh_extra_users: "{{ ['offsite'] if offsite_backup_enabled | default(false) else [] }}"
+
+# node_exporter publishes what the backup job wrote.
+node_exporter_textfile_dirs: "{{ ['/var/lib/offsite-backup/metrics'] if offsite_backup_enabled | default(false) else [] }}"

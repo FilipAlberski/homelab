@@ -103,6 +103,13 @@
         name: alloy
       when: groups['logging'] | default([]) | length > 0
 
+# After the database server, because it reads the dumps there.
+- name: Configure the management server
+  hosts: mgmt
+  roles:
+    - role: offsite_backup
+      when: offsite_backup_enabled | default(false)
+
 # Last, so a problem with the cluster does not stop the plays above.
 - name: Configure the Kubernetes control plane
   hosts: k8s_control_plane

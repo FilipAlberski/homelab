@@ -1,0 +1,46 @@
+---
+# Metrics from roles/offsite_backup. A copy that was never made has the time 0.
+groups:
+  - name: offsite-backup
+    rules:
+      # Runs once a day at 07:15.
+      - alert: OffsiteDatabaseBackupStale
+        expr: time() - homelab_offsite_backup_last_success_timestamp_seconds{source="database"} > 26 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          description: 'No off-site copy of the database for over 26 hours. Check on {{ $labels.instance }}: journalctl -u offsite-backup'
+
+      # The computer that sends the files is not always on.
+      - alert: OffsiteFilesBackupStale
+        expr: time() - homelab_offsite_backup_last_success_timestamp_seconds{source="files"} > 3 * 86400
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          description: 'The off-site copy of the files is over 3 days old. Check the job on the computer that sends them.'
+
+      - alert: OffsiteBackupFailed
+        expr: homelab_offsite_backup_last_run_success == 0
+        labels:
+          severity: critical
+        annotations:
+          description: 'The last off-site backup on {{ $labels.instance }} failed. Check: journalctl -u offsite-backup'
+
+      - alert: OffsiteBackupNotVerified
+        expr: time() - homelab_offsite_backup_last_check_timestamp_seconds > 9 * 86400
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          description: 'The off-site copies were not read back for over 9 days. Check on {{ $labels.instance }}: journalctl -u offsite-backup'
+
+      # A missing metric never crosses a limit, so it needs its own alert.
+      - alert: OffsiteBackupMetricsMissing
+        expr: absent(homelab_offsite_backup_last_run_success) and on () up{instance=~"mgmt-.*"}
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          description: 'No metrics of the off-site backup. Check: systemctl status offsite-backup.timer'

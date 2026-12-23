@@ -1,0 +1,56 @@
+---
+# The key of the backup server can run one command here: print the dumps.
+- name: Create the account that reads the dumps
+  ansible.builtin.user:
+    name: dump-reader
+    system: true
+    create_home: true
+    home: /home/dump-reader
+    shell: /bin/bash
+    password: "!"
+  delegate_to: "{{ offsite_backup_database_host }}"
+
+- name: Install the script that prints the dumps
+  ansible.builtin.copy:
+    src: postgresql-dump-export
+    dest: /usr/local/bin/postgresql-dump-export
+    owner: root
+    group: root
+    mode: "0755"
+    validate: bash -n %s
+  delegate_to: "{{ offsite_backup_database_host }}"
+
+- name: Allow only this script as postgres
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible
+      dump-reader ALL=(postgres) NOPASSWD: /usr/local/bin/postgresql-dump-export ""
+    dest: /etc/sudoers.d/dump-reader
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+  delegate_to: "{{ offsite_backup_database_host }}"
+
+- name: Bind the key to the script and to the address of this host
+  ansible.posix.authorized_key:
+    user: dump-reader
+    key: "{{ offsite_backup_user.ssh_public_key }}"
+    key_options: >-
+      from="{{ hostvars[inventory_hostname].ansible_host }}",restrict,command="sudo -n -u postgres /usr/local/bin/postgresql-dump-export"
+    exclusive: true
+  delegate_to: "{{ offsite_backup_database_host }}"
+
+- name: Read the SSH host key of the database server
+  ansible.builtin.slurp:
+    src: /etc/ssh/ssh_host_ed25519_key.pub
+  delegate_to: "{{ offsite_backup_database_host }}"
+  register: offsite_backup_host_key
+
+- name: Trust the database server
+  ansible.builtin.copy:
+    content: "{{ hostvars[offsite_backup_database_host].ansible_host }} {{ offsite_backup_host_key.content | b64decode | trim }}\n"
+    dest: /home/offsite/.ssh/known_hosts
+    owner: offsite
+    group: offsite
+    mode: "0600"

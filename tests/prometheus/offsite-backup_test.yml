@@ -1,0 +1,79 @@
+---
+rule_files: [../../ansible/roles/prometheus/files/rules/offsite-backup.yml]
+evaluation_interval: 1h
+
+tests:
+  - name: copies get old, the last run failed
+    interval: 1h
+    input_series:
+      - series: homelab_offsite_backup_last_success_timestamp_seconds{instance="mgmt-01", source="database"}
+        values: 0x240
+      - series: homelab_offsite_backup_last_success_timestamp_seconds{instance="mgmt-01", source="files"}
+        values: 0x240
+      - series: homelab_offsite_backup_last_check_timestamp_seconds{instance="mgmt-01"}
+        values: 0x240
+      - series: homelab_offsite_backup_last_run_success{instance="mgmt-01"}
+        values: 1x9 0x230
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: OffsiteDatabaseBackupStale
+        exp_alerts: []
+      - eval_time: 28h
+        alertname: OffsiteDatabaseBackupStale
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: mgmt-01, source: database }
+            exp_annotations:
+              description: 'No off-site copy of the database for over 26 hours. Check on mgmt-01: journalctl -u offsite-backup'
+      - eval_time: 71h
+        alertname: OffsiteFilesBackupStale
+        exp_alerts: []
+      - eval_time: 75h
+        alertname: OffsiteFilesBackupStale
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: mgmt-01, source: files }
+            exp_annotations:
+              description: 'The off-site copy of the files is over 3 days old. Check the job on the computer that sends them.'
+      - eval_time: 9h
+        alertname: OffsiteBackupFailed
+        exp_alerts: []
+      - eval_time: 11h
+        alertname: OffsiteBackupFailed
+        exp_alerts:
+          - exp_labels: { severity: critical, instance: mgmt-01 }
+            exp_annotations:
+              description: 'The last off-site backup on mgmt-01 failed. Check: journalctl -u offsite-backup'
+      - eval_time: 215h
+        alertname: OffsiteBackupNotVerified
+        exp_alerts: []
+      - eval_time: 219h
+        alertname: OffsiteBackupNotVerified
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: mgmt-01 }
+            exp_annotations:
+              description: 'The off-site copies were not read back for over 9 days. Check on mgmt-01: journalctl -u offsite-backup'
+      - eval_time: 20h
+        alertname: OffsiteBackupMetricsMissing
+        exp_alerts: []
+
+  - name: metrics are missing
+    interval: 1h
+    input_series:
+      - series: up{instance="mgmt-01", job="node"}
+        values: 1x5
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: OffsiteBackupMetricsMissing
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              description: 'No metrics of the off-site backup. Check: systemctl status offsite-backup.timer'
+
+  - name: no management server, no alert
+    interval: 1h
+    input_series:
+      - series: up{instance="dns-01", job="node"}
+        values: 1x5
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: OffsiteBackupMetricsMissing
+        exp_alerts: []
