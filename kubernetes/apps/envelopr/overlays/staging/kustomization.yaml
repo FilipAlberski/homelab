@@ -9,10 +9,10 @@ resources:
   - network-policies.yaml
   - traefik-access.yaml
 images:
-  # Placeholder until the first release. Deploy a version by changing the digest.
+  # Deploy a version by changing the digest.
   - name: envelopr
     newName: ghcr.io/filipalberski/envelopr
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    digest: sha256:0c258c36c2494e8d273518d4f83efe1c2322342bcc37d9b1ea103afa08e8ad02
 patches:
   - patch: |-
       apiVersion: apps/v1
